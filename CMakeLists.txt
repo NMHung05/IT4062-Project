@@ -17,12 +17,17 @@ include_directories(common)
 
 # --- Server ---
 find_package(Threads REQUIRED)
+find_package(SQLite3 REQUIRED)
+find_package(OpenSSL REQUIRED)
 add_executable(server
     server/main.c
     server/net.c
     server/dispatcher.c
+    server/db.c
+    server/db_user.c
+    server/account.c
 )
-target_link_libraries(server PRIVATE Threads::Threads)
+target_link_libraries(server PRIVATE Threads::Threads SQLite::SQLite3 OpenSSL::Crypto)
 
 # --- Unity (third_party/unity, MIT) ---
 add_library(unity STATIC third_party/unity/unity.c)

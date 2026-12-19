@@ -2,6 +2,7 @@
  * main.c - Luồng chính của server: mở cổng và nhận kết nối.
  * Cách chạy: ./server [cổng]   (mặc định 5500)
  */
+#include "db.h"
 #include "net.h"
 #include "protocol.h"
 
@@ -14,8 +15,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-/* Cờ báo tắt server. Hàm xử lý tín hiệu chỉ đặt cờ, việc dọn dẹp để
- * luồng chính làm. */
 static int g_stop = 0;
 
 static void on_stop(int signo)
@@ -28,16 +27,17 @@ int main(int argc, char *argv[])
 {
     int port = (argc > 1) ? atoi(argv[1]) : DEFAULT_PORT;
 
-    /* Client đóng kết nối giữa chừng thì send() sinh SIGPIPE làm chết cả
-     * server. Bỏ qua tín hiệu này, send() sẽ trả về -1 thay vào đó. */
+    /* Không để server chết khi send() tới client đã ngắt kết nối. */
     signal(SIGPIPE, SIG_IGN);
 
-    /* Ctrl+C hoặc lệnh kill: tắt server êm. */
     signal(SIGINT, on_stop);
     signal(SIGTERM, on_stop);
 
     /* In log ngay, không chờ đầy bộ đệm stdout. */
     setvbuf(stdout, NULL, _IOLBF, 0);
+
+    if (db_open("data/library.db") == -1)
+        return 1;
 
     int listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (listener == -1) {
@@ -45,7 +45,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    /* Cho phép bind lại cổng ngay sau khi tắt server (không phải chờ TIME_WAIT). */
+    /* Cho phép dùng lại cổng ngay sau khi tắt server. */
     int opt = 1;
     setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
@@ -66,15 +66,14 @@ int main(int argc, char *argv[])
     printf("Server đang chờ kết nối ở cổng %d\n", port);
 
     while (!g_stop) {
-        /* Chờ kết nối mới tối đa 1 giây rồi quay lại kiểm tra g_stop.
-         * select() thay đổi cả fdread và tv nên phải đặt lại mỗi vòng. */
+        /* Chờ tối đa 1 giây rồi quay lại kiểm tra g_stop. */
         fd_set fdread;
         FD_ZERO(&fdread);
         FD_SET(listener, &fdread);
         struct timeval tv = { 1, 0 };
         int ret = select(listener + 1, &fdread, NULL, NULL, &tv);
         if (ret <= 0)
-            continue;                        /* hết giờ, hoặc bị tín hiệu ngắt */
+            continue;
 
         struct sockaddr_in client_addr;
         socklen_t len = sizeof(client_addr);
@@ -89,5 +88,6 @@ int main(int argc, char *argv[])
     printf("Đang tắt server...\n");
     close(listener);
     net_shutdown();
+    db_close();
     return 0;
 }

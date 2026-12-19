@@ -35,6 +35,14 @@ static void client_remove(client_t *c)
     }
 }
 
+client_t *net_find_user(int uid)
+{
+    for (client_t *c = g_clients; c != NULL; c = c->next)
+        if (c->logged_in && c->uid == uid)
+            return c;
+    return NULL;
+}
+
 /* ---- Gửi ---- */
 
 int send_line(client_t *c, const char *fmt, ...)

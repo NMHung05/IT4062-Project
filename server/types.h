@@ -14,6 +14,8 @@ typedef struct client
     char ip[INET_ADDRSTRLEN]; /* địa chỉ IP */
     int port;
     int logged_in;            /* 1 nếu phiên này đã đăng nhập */
+    int uid;                  /* users.id, chỉ có nghĩa khi logged_in */
+    int is_admin;
     struct client *next; /* danh sách liên kết các client đang kết nối */
 } client_t;
 

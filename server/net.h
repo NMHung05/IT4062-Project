@@ -14,6 +14,10 @@ void net_start_client(int fd, const struct sockaddr_in *addr);
  * Hàm giữ luôn g_lock, không nhả: sau đó chương trình phải kết thúc. */
 void net_shutdown(void);
 
+/* Tìm phiên đang đăng nhập bằng tài khoản uid, NULL nếu không có.
+ * Phải gọi khi đang giữ g_lock. */
+client_t *net_find_user(int uid);
+
 /* Gửi một dòng (kiểu printf) tới client, tự thêm "\r\n".
  * Phải gọi khi đang giữ g_lock. Trả về 0 nếu gửi hết, -1 nếu lỗi. */
 int send_line(client_t *c, const char *fmt, ...);
