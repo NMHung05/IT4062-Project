@@ -131,3 +131,12 @@ void net_start_client(int fd, const struct sockaddr_in *addr)
     }
     pthread_detach(tid);                     /* luồng tự giải phóng khi kết thúc */
 }
+
+void net_shutdown(void)
+{
+    /* Không nhả khóa: các luồng client dừng lại ở g_lock, không đụng vào
+     * dữ liệu dùng chung nữa trong lúc chương trình kết thúc. */
+    pthread_mutex_lock(&g_lock);
+    for (client_t *c = g_clients; c != NULL; c = c->next)
+        send_line(c, "690 KICKED SHUTDOWN");
+}

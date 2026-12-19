@@ -10,8 +10,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
+
+/* Cờ báo tắt server. Hàm xử lý tín hiệu chỉ đặt cờ, việc dọn dẹp để
+ * luồng chính làm. */
+static int g_stop = 0;
+
+static void on_stop(int signo)
+{
+    (void)signo;
+    g_stop = 1;
+}
 
 int main(int argc, char *argv[])
 {
@@ -20,6 +31,10 @@ int main(int argc, char *argv[])
     /* Client đóng kết nối giữa chừng thì send() sinh SIGPIPE làm chết cả
      * server. Bỏ qua tín hiệu này, send() sẽ trả về -1 thay vào đó. */
     signal(SIGPIPE, SIG_IGN);
+
+    /* Ctrl+C hoặc lệnh kill: tắt server êm. */
+    signal(SIGINT, on_stop);
+    signal(SIGTERM, on_stop);
 
     /* In log ngay, không chờ đầy bộ đệm stdout. */
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -50,7 +65,17 @@ int main(int argc, char *argv[])
     }
     printf("Server đang chờ kết nối ở cổng %d\n", port);
 
-    for (;;) {
+    while (!g_stop) {
+        /* Chờ kết nối mới tối đa 1 giây rồi quay lại kiểm tra g_stop.
+         * select() thay đổi cả fdread và tv nên phải đặt lại mỗi vòng. */
+        fd_set fdread;
+        FD_ZERO(&fdread);
+        FD_SET(listener, &fdread);
+        struct timeval tv = { 1, 0 };
+        int ret = select(listener + 1, &fdread, NULL, NULL, &tv);
+        if (ret <= 0)
+            continue;                        /* hết giờ, hoặc bị tín hiệu ngắt */
+
         struct sockaddr_in client_addr;
         socklen_t len = sizeof(client_addr);
         int client = accept(listener, (struct sockaddr *)&client_addr, &len);
@@ -61,6 +86,8 @@ int main(int argc, char *argv[])
         net_start_client(client, &client_addr);
     }
 
+    printf("Đang tắt server...\n");
     close(listener);
+    net_shutdown();
     return 0;
 }
