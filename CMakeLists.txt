@@ -1,0 +1,39 @@
+cmake_minimum_required(VERSION 3.16)
+project(IT4062_Project C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+add_compile_options(-Wall -Wextra -D_POSIX_C_SOURCE=200809L)
+
+option(ENABLE_COVERAGE "Biên dịch với gcov để đo coverage" OFF)
+if(ENABLE_COVERAGE)
+    add_compile_options(--coverage -O0 -g)
+    add_link_options(--coverage)
+endif()
+
+# common/: chỉ có protocol.h, server và client cùng include
+include_directories(common)
+
+# --- Server ---
+find_package(Threads REQUIRED)
+add_executable(server
+    server/main.c
+    server/net.c
+    server/dispatcher.c
+)
+target_link_libraries(server PRIVATE Threads::Threads)
+
+# --- Unity (third_party/unity, MIT) ---
+add_library(unity STATIC third_party/unity/unity.c)
+target_include_directories(unity PUBLIC third_party/unity)
+
+# --- Unit test ---
+enable_testing()
+
+# Thêm một test: add_unit_test(test_xxx <các thư viện cần link>)
+function(add_unit_test name)
+    add_executable(${name} tests/unit/${name}.c)
+    target_link_libraries(${name} PRIVATE ${ARGN} unity)
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
