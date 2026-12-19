@@ -13,6 +13,7 @@ typedef struct client
     int fd;                   /* socket của client */
     char ip[INET_ADDRSTRLEN]; /* địa chỉ IP */
     int port;
+    int logged_in;            /* 1 nếu phiên này đã đăng nhập */
     struct client *next; /* danh sách liên kết các client đang kết nối */
 } client_t;
 
