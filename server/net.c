@@ -85,11 +85,13 @@ static void *client_thread(void *arg)
         buf[n] = '\0';
 
         /* Một lần recv có thể chứa nhiều dòng: tách theo \r và \n. */
-        char *save;
-        for (char *line = strtok_r(buf, "\r\n", &save);
-             line != NULL && !quit;
-             line = strtok_r(NULL, "\r\n", &save)) {
-            quit = dispatch(c, line);
+        char *line = buf;
+        for (int i = 0; i <= n && !quit; i++) {
+            if (buf[i] == '\r' || buf[i] == '\n' || buf[i] == '\0') {
+                buf[i] = '\0';
+                quit = dispatch(c, line);
+                line = buf + i + 1;
+            }
         }
     }
 

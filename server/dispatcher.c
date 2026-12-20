@@ -42,28 +42,29 @@ static int find_command(const char *name)
     return -1;
 }
 
-/* Tách tối đa max tham số theo dấu cách, trả về số tham số tìm được.
- * Nếu rest khác 0, tham số cuối lấy hết phần còn lại của dòng. */
-static int split_args(char **save, char *argv[], int max, int rest)
+/* Lấy từ tiếp theo và dời *p qua từ đó, trả về NULL nếu đã hết dòng.
+ * Nếu rest khác 0 thì lấy hết phần còn lại của dòng. */
+static char *next_word(char **p, int rest)
 {
-    int argc = 0;
-    while (argc < max) {
-        int last = rest && argc == max - 1;
-        char *arg = strtok_r(NULL, last ? "" : " ", save);
-        if (arg == NULL)
-            break;
-        arg += strspn(arg, " "); /* bỏ dấu cách ở đầu */
-        if (*arg == '\0')
-            break;
-        argv[argc++] = arg;
-    }
-    return argc;
+    char *s = *p;
+    while (*s == ' ')
+        s++;
+    if (*s == '\0')
+        return NULL;
+
+    char *word = s;
+    while (*s != '\0' && (rest || *s != ' '))
+        s++;
+    if (*s == ' ')
+        *s++ = '\0';
+    *p = s;
+    return word;
 }
 
 int dispatch(client_t *c, char *line)
 {
-    char *save;
-    char *name = strtok_r(line, " ", &save);
+    char *p = line;
+    char *name = next_word(&p, 0);
     if (name == NULL)
         return 0;
 
@@ -75,8 +76,14 @@ int dispatch(client_t *c, char *line)
     char *argv[MAX_ARGS];
     int argc = 0;
     if (i != -1) {
-        argc = split_args(&save, argv, COMMANDS[i].nargs, COMMANDS[i].rest);
-        if (strtok_r(NULL, " ", &save) != NULL)
+        int nargs = COMMANDS[i].nargs;
+        while (argc < nargs) {
+            char *arg = next_word(&p, COMMANDS[i].rest && argc == nargs - 1);
+            if (arg == NULL)
+                break;
+            argv[argc++] = arg;
+        }
+        if (next_word(&p, 0) != NULL)
             argc++; /* thừa tham số */
     }
 
