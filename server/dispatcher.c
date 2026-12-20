@@ -1,6 +1,7 @@
 #include "dispatcher.h"
 #include "account.h"
 #include "net.h"
+#include "seat.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -29,6 +30,7 @@ static const struct {
     { "REGISTER", cmd_register, 3, 0, 1 },
     { "LOGIN",    cmd_login,    2, 0, 0 },
     { "LOGOUT",   cmd_logout,   0, 1, 0 },
+    { "ZONES",    cmd_zones,    0, 1, 0 },
     { "QUIT",     cmd_quit,     0, 0, 0 },
 };
 

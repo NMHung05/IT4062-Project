@@ -25,7 +25,10 @@ add_executable(server
     server/dispatcher.c
     server/db.c
     server/db_user.c
+    server/db_booking.c
     server/account.c
+    server/timeslot.c
+    server/seat.c
 )
 target_link_libraries(server PRIVATE Threads::Threads SQLite::SQLite3 OpenSSL::Crypto)
 
@@ -36,9 +39,16 @@ target_include_directories(unity PUBLIC third_party/unity)
 # --- Unit test ---
 enable_testing()
 
-# Thêm một test: add_unit_test(test_xxx <các thư viện cần link>)
+# Thêm một test: add_unit_test(test_xxx <các file .c cần test>)
 function(add_unit_test name)
-    add_executable(${name} tests/unit/${name}.c)
-    target_link_libraries(${name} PRIVATE ${ARGN} unity)
-    add_test(NAME ${name} COMMAND ${name})
+    add_executable(${name} tests/unit/${name}.c ${ARGN})
+    target_include_directories(${name} PRIVATE server)
+    target_link_libraries(${name} PRIVATE unity Threads::Threads SQLite::SQLite3 OpenSSL::Crypto)
+    add_test(NAME ${name} COMMAND ${name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endfunction()
+
+add_unit_test(test_timeslot server/timeslot.c)
+add_unit_test(test_db
+    server/db.c server/db_user.c server/db_booking.c
+    server/seat.c server/net.c server/dispatcher.c server/account.c
+)

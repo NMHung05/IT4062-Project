@@ -3,6 +3,7 @@
  * Cách chạy: ./server [cổng]   (mặc định 5500)
  */
 #include "db.h"
+#include "db_booking.h"
 #include "net.h"
 #include "protocol.h"
 
@@ -36,7 +37,7 @@ int main(int argc, char *argv[])
     /* In log ngay, không chờ đầy bộ đệm stdout. */
     setvbuf(stdout, NULL, _IOLBF, 0);
 
-    if (db_open("data/library.db") == -1)
+    if (db_open("data/library.db") == -1 || db_load_seats() == -1)
         return 1;
 
     int listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
