@@ -1,5 +1,7 @@
 #include "timeslot.h"
 
+#include <stdio.h>
+
 #include <string.h>
 
 /* Đọc n chữ số, trả về -1 nếu có ký tự khác. */
@@ -24,6 +26,11 @@ int parse_date(const char *s)
     if (y < 1 || m < 1 || m > 12 || d < 1 || d > 31)
         return 0;
     return y * 10000 + m * 100 + d;
+}
+
+void format_date(int date, char *out)
+{
+    sprintf(out, "%04d-%02d-%02d", date / 10000, date / 100 % 100, date % 100);
 }
 
 int parse_hours(const char *s, int *h1, int *h2)

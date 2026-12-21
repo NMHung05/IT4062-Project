@@ -4,6 +4,8 @@
 #ifndef DB_BOOKING_H
 #define DB_BOOKING_H
 
+#include "seat.h"
+
 /* Nạp khu và ghế vào g_zones, g_seats. Trả về 0, hoặc -1 nếu lỗi. */
 int db_load_seats(void);
 
@@ -13,5 +15,9 @@ int db_load_bookings(void);
 /* Ghi lượt đặt vào bookings và booking_slots trong một transaction.
  * Trả về mã lượt đặt (> 0), hoặc -1 nếu lỗi. */
 int db_insert_booking(int uid, const char *seat_id, int date, int h1, int h2);
+
+/* Các lượt đặt chưa kết thúc của uid, sắp theo ngày và giờ.
+ * today dạng YYYYMMDD, hour là giờ hiện tại. Trả về số lượt (tối đa max), hoặc -1 nếu lỗi. */
+int db_my_bookings(int uid, int today, int hour, booking_t *out, int max);
 
 #endif /* DB_BOOKING_H */

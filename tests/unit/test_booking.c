@@ -67,6 +67,14 @@ static const char *confirm(client_t *c, int peer, char *id)
     return out;
 }
 
+static const char *mybookings(client_t *c, int peer)
+{
+    cmd_mybookings(c, 0, NULL);
+    int n = recv(peer, out, sizeof(out) - 1, 0);
+    out[n > 0 ? n : 0] = '\0';
+    return out;
+}
+
 static int count_rows(const char *sql)
 {
     sqlite3_stmt *st;
@@ -231,6 +239,44 @@ static void test_load_bookings(void)
     TEST_ASSERT_EQUAL_INT(15, b->h2);
 }
 
+static void test_mybookings(void)
+{
+    int d1 = date_after(time(NULL), 1), d2 = date_after(time(NULL), 2);
+    char s1[16], s2[16], want[256];
+    format_date(d1, s1);
+    format_date(d2, s2);
+
+    TEST_ASSERT_EQUAL_STRING("130 0\r\n", mybookings(&an, peer_an));
+    db_insert_booking(1, "B02", d2, 7, 8);    /* B1 */
+    db_insert_booking(1, "A05", d1, 13, 15);  /* B2 */
+    db_insert_booking(2, "A06", d1, 8, 10);   /* B3: của binh */
+    db_insert_booking(1, "C10", d1, 8, 10);   /* B4 */
+    db_insert_booking(1, "A01", 20200101, 8, 9);
+    sqlite3_exec(g_db, "UPDATE bookings SET status = 'CANCELLED' WHERE id = 1", NULL, NULL, NULL);
+
+    /* Sắp theo ngày rồi giờ; bỏ lượt của người khác, lượt đã hủy, lượt ngày cũ. */
+    sprintf(want, "130 2\r\nB4 C10 %s 08-10\r\nB2 A05 %s 13-15\r\n", s1, s1);
+    TEST_ASSERT_EQUAL_STRING(want, mybookings(&an, peer_an));
+    sprintf(want, "130 1\r\nB3 A06 %s 08-10\r\n", s1);
+    TEST_ASSERT_EQUAL_STRING(want, mybookings(&binh, peer_binh));
+}
+
+static void test_my_bookings_today(void)
+{
+    /* Giả sử hôm nay là d, bây giờ là 10 giờ: lượt 08-10 đã kết thúc, lượt 09-11 thì chưa. */
+    int d = date_after(time(NULL), 1);
+    booking_t list[4];
+    db_insert_booking(1, "A01", d, 8, 10);
+    db_insert_booking(1, "A02", d, 10, 11);
+    db_insert_booking(2, "A03", d, 9, 11);
+    TEST_ASSERT_EQUAL_INT(1, db_my_bookings(1, d, 10, list, 4));
+    TEST_ASSERT_EQUAL_INT(2, list[0].id);
+    TEST_ASSERT_EQUAL_INT(1, db_my_bookings(2, d, 10, list, 4));
+    TEST_ASSERT_EQUAL_INT(0, db_my_bookings(2, d, 11, list, 4));
+    TEST_ASSERT_EQUAL_INT(2, db_my_bookings(1, d, 7, list, 4));
+    TEST_ASSERT_EQUAL_INT(1, db_my_bookings(1, d, 7, list, 1)); /* không vượt quá max */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -244,5 +290,7 @@ int main(void)
     RUN_TEST(test_confirm_expired);
     RUN_TEST(test_insert_rollback);
     RUN_TEST(test_load_bookings);
+    RUN_TEST(test_mybookings);
+    RUN_TEST(test_my_bookings_today);
     return UNITY_END();
 }

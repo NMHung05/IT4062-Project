@@ -120,7 +120,7 @@ static int insert_slot_row(int bid, const char *seat_id, const char *date, int h
 int db_insert_booking(int uid, const char *seat_id, int date, int h1, int h2)
 {
     char d[16];
-    snprintf(d, sizeof(d), "%04d-%02d-%02d", date / 10000, date / 100 % 100, date % 100);
+    format_date(date, d);
 
     if (sqlite3_exec(g_db, "BEGIN", NULL, NULL, NULL) != SQLITE_OK)
         return -1;
@@ -138,4 +138,37 @@ int db_insert_booking(int uid, const char *seat_id, int date, int h1, int h2)
     printf("ERROR: không ghi được lượt đặt: %s\n", sqlite3_errmsg(g_db));
     sqlite3_exec(g_db, "ROLLBACK", NULL, NULL, NULL);
     return -1;
+}
+
+int db_my_bookings(int uid, int today, int hour, booking_t *out, int max)
+{
+    const char *sql = "SELECT id, seat_id, date, start_hour, end_hour FROM bookings "
+                      "WHERE user_id = ? AND status = 'BOOKED' "
+                      "AND (date > ? OR (date = ? AND end_hour > ?)) "
+                      "ORDER BY date, start_hour";
+    sqlite3_stmt *st;
+    if (sqlite3_prepare_v2(g_db, sql, -1, &st, NULL) != SQLITE_OK)
+        return -1;
+
+    char d[16];
+    format_date(today, d);
+    sqlite3_bind_int(st, 1, uid);
+    sqlite3_bind_text(st, 2, d, -1, SQLITE_STATIC);
+    sqlite3_bind_text(st, 3, d, -1, SQLITE_STATIC);
+    sqlite3_bind_int(st, 4, hour);
+
+    int n = 0, ret;
+    while ((ret = sqlite3_step(st)) == SQLITE_ROW && n < max) {
+        booking_t *b = &out[n];
+        b->id = sqlite3_column_int(st, 0);
+        b->uid = uid;
+        b->seat = seat_index((const char *)sqlite3_column_text(st, 1));
+        b->date = parse_date((const char *)sqlite3_column_text(st, 2));
+        b->h1 = sqlite3_column_int(st, 3);
+        b->h2 = sqlite3_column_int(st, 4);
+        if (b->seat != -1)
+            n++;
+    }
+    sqlite3_finalize(st);
+    return (ret == SQLITE_DONE || ret == SQLITE_ROW) ? n : -1;
 }

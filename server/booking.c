@@ -4,7 +4,10 @@
 #include "seat.h"
 #include "timeslot.h"
 
+#include <stdio.h>
 #include <string.h>
+
+#define MAX_LIST 128 /* số dòng tối đa của MYBOOKINGS, HISTORY */
 
 static int g_next_hold_id = 1;
 
@@ -153,5 +156,31 @@ int cmd_release(client_t *c, int argc, char *argv[])
     }
     remove_hold(i);
     send_line(c, "100 OK");
+    return 0;
+}
+
+/* MYBOOKINGS */
+int cmd_mybookings(client_t *c, int argc, char *argv[])
+{
+    (void)argc;
+    (void)argv;
+    time_t now = time(NULL);
+    booking_t list[MAX_LIST];
+    int n = db_my_bookings(c->uid, date_after(now, 0), localtime(&now)->tm_hour, list, MAX_LIST);
+    if (n == -1) {
+        send_line(c, "999 UNKNOWN_ERROR");
+        return 0;
+    }
+
+    /* Mỗi dòng dưới 40 byte nên buf đủ cho MAX_LIST dòng. */
+    char buf[MAX_LIST * 40 + 16];
+    char d[16];
+    int len = sprintf(buf, "130 %d\r\n", n);
+    for (int i = 0; i < n; i++) {
+        format_date(list[i].date, d);
+        len += sprintf(buf + len, "B%d %s %s %02d-%02d\r\n",
+                       list[i].id, g_seats[list[i].seat].id, d, list[i].h1, list[i].h2);
+    }
+    send_all(c, buf, len);
     return 0;
 }

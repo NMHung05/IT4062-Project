@@ -15,6 +15,9 @@
 /* Đọc "YYYY-MM-DD", trả về 0 nếu sai định dạng. */
 int parse_date(const char *s);
 
+/* Ghi ngày YYYYMMDD ra dạng "YYYY-MM-DD", out cần ít nhất 11 byte. */
+void format_date(int date, char *out);
+
 /* Đọc "HH-HH", trả về 1 nếu đúng định dạng. */
 int parse_hours(const char *s, int *h1, int *h2);
 

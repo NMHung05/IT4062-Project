@@ -28,16 +28,17 @@ static const struct {
     int need_login;
     int rest; /* 1 nếu tham số cuối được chứa dấu cách */
 } COMMANDS[] = {
-    { "REGISTER", cmd_register, 3, 0, 1 },
-    { "LOGIN",    cmd_login,    2, 0, 0 },
-    { "LOGOUT",   cmd_logout,   0, 1, 0 },
-    { "ZONES",    cmd_zones,    0, 1, 0 },
-    { "SEATS",    cmd_seats,    3, 1, 0 },
-    { "SEARCH",   cmd_search,   3, 1, 0 },
-    { "HOLD",     cmd_hold,     3, 1, 0 },
-    { "CONFIRM",  cmd_confirm,  1, 1, 0 },
-    { "RELEASE",  cmd_release,  1, 1, 0 },
-    { "QUIT",     cmd_quit,     0, 0, 0 },
+    { "REGISTER",   cmd_register,   3, 0, 1 },
+    { "LOGIN",      cmd_login,      2, 0, 0 },
+    { "LOGOUT",     cmd_logout,     0, 1, 0 },
+    { "ZONES",      cmd_zones,      0, 1, 0 },
+    { "SEATS",      cmd_seats,      3, 1, 0 },
+    { "SEARCH",     cmd_search,     3, 1, 0 },
+    { "HOLD",       cmd_hold,       3, 1, 0 },
+    { "CONFIRM",    cmd_confirm,    1, 1, 0 },
+    { "RELEASE",    cmd_release,    1, 1, 0 },
+    { "MYBOOKINGS", cmd_mybookings, 0, 1, 0 },
+    { "QUIT",       cmd_quit,       0, 0, 0 },
 };
 
 #define NCOMMANDS (int)(sizeof(COMMANDS) / sizeof(COMMANDS[0]))
