@@ -172,3 +172,36 @@ int db_my_bookings(int uid, int today, int hour, booking_t *out, int max)
     sqlite3_finalize(st);
     return (ret == SQLITE_DONE || ret == SQLITE_ROW) ? n : -1;
 }
+
+int db_cancel_booking(int bid, int uid)
+{
+    if (sqlite3_exec(g_db, "BEGIN", NULL, NULL, NULL) != SQLITE_OK)
+        return -1;
+
+    sqlite3_stmt *st;
+    int ok = sqlite3_prepare_v2(g_db, "UPDATE bookings SET status = 'CANCELLED', "
+                                      "updated_at = datetime('now', 'localtime') "
+                                      "WHERE id = ? AND user_id = ? AND status = 'BOOKED'",
+                                -1, &st, NULL) == SQLITE_OK;
+    if (ok) {
+        sqlite3_bind_int(st, 1, bid);
+        sqlite3_bind_int(st, 2, uid);
+        ok = sqlite3_step(st) == SQLITE_DONE && sqlite3_changes(g_db) == 1;
+        sqlite3_finalize(st);
+    }
+
+    if (ok)
+        ok = sqlite3_prepare_v2(g_db, "DELETE FROM booking_slots WHERE booking_id = ?", -1, &st, NULL) == SQLITE_OK;
+    if (ok) {
+        sqlite3_bind_int(st, 1, bid);
+        ok = sqlite3_step(st) == SQLITE_DONE;
+        sqlite3_finalize(st);
+    }
+
+    if (ok && sqlite3_exec(g_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK)
+        return 0;
+
+    printf("ERROR: không hủy được lượt đặt B%d: %s\n", bid, sqlite3_errmsg(g_db));
+    sqlite3_exec(g_db, "ROLLBACK", NULL, NULL, NULL);
+    return -1;
+}

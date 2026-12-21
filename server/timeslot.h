@@ -11,6 +11,7 @@
 #define CLOSE_HOUR 21
 #define MAX_HOURS  4
 #define DAYS_AHEAD 7 /* tính cả hôm nay */
+#define CANCEL_MINUTES 15 /* hủy trước giờ bắt đầu ít nhất 15 phút */
 
 /* Đọc "YYYY-MM-DD", trả về 0 nếu sai định dạng. */
 int parse_date(const char *s);
@@ -32,5 +33,8 @@ int slot_viewable(int date, int h1, int h2, time_t now);
 
 /* 1 nếu khung giờ đặt được (HOLD, WAIT): xem được và chưa bắt đầu. */
 int slot_bookable(int date, int h1, int h2, time_t now);
+
+/* 1 nếu còn ít nhất CANCEL_MINUTES phút nữa mới tới h1 giờ ngày date. */
+int can_cancel(int date, int h1, time_t now);
 
 #endif /* TIMESLOT_H */

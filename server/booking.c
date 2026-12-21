@@ -46,6 +46,14 @@ static void remove_hold(int i)
     g_holds[i] = g_holds[--g_nholds];
 }
 
+static int find_booking(int id, int uid)
+{
+    for (int i = 0; i < g_nbookings; i++)
+        if (g_bookings[i].id == id && g_bookings[i].uid == uid)
+            return i;
+    return -1;
+}
+
 /* 1 nếu uid đã đặt một chỗ khác trùng khung giờ. */
 static int has_overlap_booking(int uid, int date, int h1, int h2)
 {
@@ -182,5 +190,28 @@ int cmd_mybookings(client_t *c, int argc, char *argv[])
                        list[i].id, g_seats[list[i].seat].id, d, list[i].h1, list[i].h2);
     }
     send_all(c, buf, len);
+    return 0;
+}
+
+/* CANCEL <booking_id> */
+int cmd_cancel(client_t *c, int argc, char *argv[])
+{
+    (void)argc;
+    int i = find_booking(parse_id(argv[0], 'B'), c->uid);
+    if (i == -1) {
+        send_line(c, "303 BOOKING_NOT_FOUND");
+        return 0;
+    }
+    booking_t *b = &g_bookings[i];
+    if (!can_cancel(b->date, b->h1, time(NULL))) {
+        send_line(c, "304 TOO_LATE_TO_CANCEL");
+        return 0;
+    }
+    if (db_cancel_booking(b->id, c->uid) == -1) {
+        send_line(c, "999 UNKNOWN_ERROR");
+        return 0;
+    }
+    g_bookings[i] = g_bookings[--g_nbookings];
+    send_line(c, "100 OK");
     return 0;
 }

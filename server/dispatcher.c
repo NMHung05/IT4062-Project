@@ -38,6 +38,7 @@ static const struct {
     { "CONFIRM",    cmd_confirm,    1, 1, 0 },
     { "RELEASE",    cmd_release,    1, 1, 0 },
     { "MYBOOKINGS", cmd_mybookings, 0, 1, 0 },
+    { "CANCEL",     cmd_cancel,     1, 1, 0 },
     { "QUIT",       cmd_quit,       0, 0, 0 },
 };
 

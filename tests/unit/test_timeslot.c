@@ -83,6 +83,15 @@ static void test_slot_bookable(void)
     TEST_ASSERT_FALSE(slot_bookable(20261201, 9, 11, at(2026, 12, 1, 9, 0)));
 }
 
+static void test_can_cancel(void)
+{
+    TEST_ASSERT_TRUE(can_cancel(20261201, 9, at(2026, 12, 1, 8, 45)));
+    TEST_ASSERT_FALSE(can_cancel(20261201, 9, at(2026, 12, 1, 8, 46)));
+    TEST_ASSERT_FALSE(can_cancel(20261201, 9, at(2026, 12, 1, 10, 0)));
+    TEST_ASSERT_TRUE(can_cancel(20261202, 7, at(2026, 12, 1, 23, 59)));
+    TEST_ASSERT_TRUE(can_cancel(20270101, 7, at(2026, 12, 31, 20, 0)));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -92,5 +101,6 @@ int main(void)
     RUN_TEST(test_date_in_range);
     RUN_TEST(test_slot_viewable);
     RUN_TEST(test_slot_bookable);
+    RUN_TEST(test_can_cancel);
     return UNITY_END();
 }

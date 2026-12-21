@@ -75,6 +75,15 @@ static const char *mybookings(client_t *c, int peer)
     return out;
 }
 
+static const char *cancel(client_t *c, int peer, char *id)
+{
+    char *argv[] = { id };
+    cmd_cancel(c, 1, argv);
+    int n = recv(peer, out, sizeof(out) - 1, 0);
+    out[n > 0 ? n : 0] = '\0';
+    return out;
+}
+
 static int count_rows(const char *sql)
 {
     sqlite3_stmt *st;
@@ -277,6 +286,38 @@ static void test_my_bookings_today(void)
     TEST_ASSERT_EQUAL_INT(1, db_my_bookings(1, d, 7, list, 1)); /* không vượt quá max */
 }
 
+static void test_cancel(void)
+{
+    char id[16];
+    sscanf(hold(&an, peer_an, "A05", tomorrow, "08-10"), "120 %15s", id);
+    TEST_ASSERT_EQUAL_STRING("121 B1\r\n", confirm(&an, peer_an, id));
+
+    TEST_ASSERT_EQUAL_STRING("303 BOOKING_NOT_FOUND\r\n", cancel(&binh, peer_binh, "B1"));
+    TEST_ASSERT_EQUAL_STRING("303 BOOKING_NOT_FOUND\r\n", cancel(&an, peer_an, "H1"));
+    TEST_ASSERT_EQUAL_STRING("303 BOOKING_NOT_FOUND\r\n", cancel(&an, peer_an, "B9"));
+    TEST_ASSERT_EQUAL_STRING("100 OK\r\n", cancel(&an, peer_an, "B1"));
+    TEST_ASSERT_EQUAL_STRING("303 BOOKING_NOT_FOUND\r\n", cancel(&an, peer_an, "B1"));
+
+    TEST_ASSERT_EQUAL_INT(0, g_nbookings);
+    TEST_ASSERT_EQUAL_INT(1, count_rows("SELECT COUNT(*) FROM bookings WHERE id = 1 AND status = 'CANCELLED' "
+                                        "AND updated_at IS NOT NULL"));
+    TEST_ASSERT_EQUAL_INT(0, count_rows("SELECT COUNT(*) FROM booking_slots"));
+    TEST_ASSERT_EQUAL_STRING("130 0\r\n", mybookings(&an, peer_an));
+
+    /* Chỗ đã trống lại: người khác giữ và đặt được, DB không báo trùng. */
+    sscanf(hold(&binh, peer_binh, "A05", tomorrow, "08-10"), "120 %15s", id);
+    TEST_ASSERT_EQUAL_STRING("121 B2\r\n", confirm(&binh, peer_binh, id));
+}
+
+static void test_cancel_too_late(void)
+{
+    /* Lượt đặt hôm qua đã qua giờ bắt đầu; 304 trả về trước khi chạm DB. */
+    booking_t b = { 7, 1, 0, date_after(time(NULL), -1), 8, 10 };
+    g_bookings[g_nbookings++] = b;
+    TEST_ASSERT_EQUAL_STRING("304 TOO_LATE_TO_CANCEL\r\n", cancel(&an, peer_an, "B7"));
+    TEST_ASSERT_EQUAL_INT(1, g_nbookings);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -292,5 +333,7 @@ int main(void)
     RUN_TEST(test_load_bookings);
     RUN_TEST(test_mybookings);
     RUN_TEST(test_my_bookings_today);
+    RUN_TEST(test_cancel);
+    RUN_TEST(test_cancel_too_late);
     return UNITY_END();
 }

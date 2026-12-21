@@ -20,4 +20,8 @@ int db_insert_booking(int uid, const char *seat_id, int date, int h1, int h2);
  * today dạng YYYYMMDD, hour là giờ hiện tại. Trả về số lượt (tối đa max), hoặc -1 nếu lỗi. */
 int db_my_bookings(int uid, int today, int hour, booking_t *out, int max);
 
+/* Hủy lượt đặt bid của uid: đổi status sang CANCELLED và xóa các dòng booking_slots,
+ * trong một transaction. Trả về 0, hoặc -1 nếu lỗi. */
+int db_cancel_booking(int bid, int uid);
+
 #endif /* DB_BOOKING_H */

@@ -72,3 +72,16 @@ int slot_bookable(int date, int h1, int h2, time_t now)
         return 0;
     return date != date_after(now, 0) || h1 > localtime(&now)->tm_hour;
 }
+
+int can_cancel(int date, int h1, time_t now)
+{
+    struct tm t;
+    memset(&t, 0, sizeof(t));
+    t.tm_year = date / 10000 - 1900;
+    t.tm_mon = date / 100 % 100 - 1;
+    t.tm_mday = date % 100;
+    t.tm_hour = h1;
+    t.tm_isdst = -1; /* để mktime tự xác định giờ mùa hè */
+    time_t start = mktime(&t);
+    return start - now >= CANCEL_MINUTES * 60;
+}
