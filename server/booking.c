@@ -3,6 +3,7 @@
 #include "net.h"
 #include "seat.h"
 #include "timeslot.h"
+#include "watch.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -47,6 +48,14 @@ static void remove_hold(int i)
     g_holds[i] = g_holds[--g_nholds];
 }
 
+/* Bỏ lượt giữ i và báo chỗ đã trống. */
+static void free_hold(int i)
+{
+    hold_t h = g_holds[i];
+    remove_hold(i);
+    notify_seat(h.seat, h.date, h.h1, h.h2, "FREE");
+}
+
 static int find_booking(int id, int uid)
 {
     for (int i = 0; i < g_nbookings; i++)
@@ -70,7 +79,7 @@ void release_holds_of(int uid)
 {
     int i = find_hold_of(uid);
     if (i != -1)
-        remove_hold(i);
+        free_hold(i);
 }
 
 void expire_holds(time_t now)
@@ -82,7 +91,7 @@ void expire_holds(time_t now)
         if (now >= h->expire) {
             if (c != NULL)
                 send_line(c, "610 HOLD_EXPIRED H%d", h->id);
-            remove_hold(i); /* phần tử cuối được chép vào i, nên không tăng i */
+            free_hold(i); /* phần tử cuối được chép vào i, nên không tăng i */
             continue;
         }
         if (!h->warned && h->expire - now <= HOLD_WARN) {
@@ -120,6 +129,7 @@ int cmd_hold(client_t *c, int argc, char *argv[])
         hold_t h = { g_next_hold_id++, c->uid, seat, date, h1, h2, time(NULL) + HOLD_SECONDS, 0 };
         g_holds[g_nholds++] = h;
         send_line(c, "120 H%d %d", h.id, HOLD_SECONDS);
+        notify_seat(seat, date, h1, h2, "HELD");
     }
     return 0;
 }
@@ -150,6 +160,7 @@ int cmd_confirm(client_t *c, int argc, char *argv[])
     booking_t b = { bid, h.uid, h.seat, h.date, h.h1, h.h2 };
     g_bookings[g_nbookings++] = b;
     send_line(c, "121 B%d", bid);
+    notify_seat(b.seat, b.date, b.h1, b.h2, "BOOKED");
     return 0;
 }
 
@@ -163,8 +174,8 @@ int cmd_release(client_t *c, int argc, char *argv[])
         send_line(c, "302 HOLD_NOT_FOUND");
         return 0;
     }
-    remove_hold(i);
     send_line(c, "100 OK");
+    free_hold(i);
     return 0;
 }
 
@@ -212,8 +223,10 @@ int cmd_cancel(client_t *c, int argc, char *argv[])
         send_line(c, "999 UNKNOWN_ERROR");
         return 0;
     }
+    booking_t old = *b;
     g_bookings[i] = g_bookings[--g_nbookings];
     send_line(c, "100 OK");
+    notify_seat(old.seat, old.date, old.h1, old.h2, "FREE");
     return 0;
 }
 

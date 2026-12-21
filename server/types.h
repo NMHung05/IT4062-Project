@@ -1,12 +1,18 @@
 /*
  * types.h - Cấu trúc dữ liệu dùng chung trong server.
- * Các trường khác (uid, watch, ...) sẽ được thêm dần ở các bước sau.
  */
 #ifndef TYPES_H
 #define TYPES_H
 
 #include <pthread.h>
 #include <netinet/in.h>
+
+#define MAX_WATCH 4
+
+typedef struct {
+    char zone;
+    int date; /* YYYYMMDD */
+} watch_t;
 
 typedef struct client
 {
@@ -16,6 +22,8 @@ typedef struct client
     int logged_in;            /* 1 nếu phiên này đã đăng nhập */
     int uid;                  /* users.id, chỉ có nghĩa khi logged_in */
     int is_admin;
+    watch_t watch[MAX_WATCH]; /* các cặp (khu, ngày) đang WATCH */
+    int nwatch;
     struct client *next; /* danh sách liên kết các client đang kết nối */
 } client_t;
 

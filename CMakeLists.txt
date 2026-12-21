@@ -22,6 +22,7 @@ find_package(OpenSSL REQUIRED)
 add_library(server_core STATIC
     server/net.c
     server/timer.c
+    server/watch.c
     server/dispatcher.c
     server/db.c
     server/db_user.c
@@ -55,3 +56,4 @@ add_unit_test(test_timeslot)
 add_unit_test(test_db)
 add_unit_test(test_seat)
 add_unit_test(test_booking)
+add_unit_test(test_watch)

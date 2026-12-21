@@ -3,6 +3,7 @@
 #include "booking.h"
 #include "net.h"
 #include "seat.h"
+#include "watch.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -40,6 +41,8 @@ static const struct {
     { "MYBOOKINGS", cmd_mybookings, 0, 0, 1, 0 },
     { "CANCEL",     cmd_cancel,     1, 1, 1, 0 },
     { "HISTORY",    cmd_history,    0, 1, 1, 0 },
+    { "WATCH",      cmd_watch,      2, 2, 1, 0 },
+    { "UNWATCH",    cmd_unwatch,    2, 2, 1, 0 },
     { "QUIT",       cmd_quit,       0, 0, 0, 0 },
 };
 

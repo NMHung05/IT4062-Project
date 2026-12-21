@@ -44,6 +44,16 @@ client_t *net_find_user(int uid)
     return NULL;
 }
 
+void net_send_watchers(char zone, int date, const char *line)
+{
+    for (client_t *c = g_clients; c != NULL; c = c->next)
+        for (int i = 0; i < c->nwatch; i++)
+            if (c->watch[i].zone == zone && c->watch[i].date == date) {
+                send_line(c, "%s", line);
+                break;
+            }
+}
+
 /* ---- Gửi ---- */
 
 int send_all(client_t *c, const char *buf, int len)

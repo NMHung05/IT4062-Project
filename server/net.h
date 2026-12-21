@@ -18,6 +18,9 @@ void net_shutdown(void);
  * Phải gọi khi đang giữ g_lock. */
 client_t *net_find_user(int uid);
 
+/* Gửi line cho mọi client đang WATCH (zone, date). Phải gọi khi đang giữ g_lock. */
+void net_send_watchers(char zone, int date, const char *line);
+
 /* Gửi hết len byte. Phải gọi khi đang giữ g_lock. Trả về 0, hoặc -1 nếu lỗi. */
 int send_all(client_t *c, const char *buf, int len);
 

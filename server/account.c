@@ -58,11 +58,13 @@ static void hash_password(const char *pass, char hex[HASH_HEX_LEN])
 int cmd_register(client_t *c, int argc, char *argv[])
 {
     (void)argc;
-    if (c->logged_in) {
+    if (c->logged_in)
+    {
         send_line(c, "202 ALREADY_LOGGED_IN");
         return 0;
     }
-    if (!valid_username(argv[0]) || !valid_password(argv[1]) || !valid_fullname(argv[2])) {
+    if (!valid_username(argv[0]) || !valid_password(argv[1]) || !valid_fullname(argv[2]))
+    {
         send_line(c, "211 INVALID_INPUT");
         return 0;
     }
@@ -84,7 +86,8 @@ int cmd_register(client_t *c, int argc, char *argv[])
 int cmd_login(client_t *c, int argc, char *argv[])
 {
     (void)argc;
-    if (c->logged_in) {
+    if (c->logged_in)
+    {
         send_line(c, "202 ALREADY_LOGGED_IN");
         return 0;
     }
@@ -94,15 +97,24 @@ int cmd_login(client_t *c, int argc, char *argv[])
 
     user_t u;
     int ret = db_find_user(argv[0], &u);
-    if (ret == -1) {
+    if (ret == -1)
+    {
         send_line(c, "999 UNKNOWN_ERROR");
-    } else if (ret == 1 || strcmp(hash, u.pass_hash) != 0) {
+    }
+    else if (ret == 1 || strcmp(hash, u.pass_hash) != 0)
+    {
         send_line(c, "212 WRONG_CREDENTIALS");
-    } else if (u.locked) {
+    }
+    else if (u.locked)
+    {
         send_line(c, "214 ACCOUNT_LOCKED");
-    } else if (net_find_user(u.id) != NULL) {
+    }
+    else if (net_find_user(u.id) != NULL)
+    {
         send_line(c, "213 ACCOUNT_IN_USE");
-    } else {
+    }
+    else
+    {
         c->logged_in = 1;
         c->uid = u.id;
         c->is_admin = u.is_admin;
@@ -116,6 +128,7 @@ int cmd_logout(client_t *c, int argc, char *argv[])
 {
     (void)argc;
     (void)argv;
+    c->nwatch = 0;
     release_holds_of(c->uid);
     c->logged_in = 0;
     c->uid = 0;

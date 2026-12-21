@@ -61,7 +61,7 @@ seat_state_t seat_state(int seat, int date, int h1, int h2)
     return S_FREE;
 }
 
-static int zone_exists(const char *s)
+int zone_exists(const char *s)
 {
     if (strlen(s) != 1)
         return 0;

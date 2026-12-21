@@ -67,4 +67,7 @@ int cmd_zones(client_t *c, int argc, char *argv[]);
 int cmd_seats(client_t *c, int argc, char *argv[]);
 int cmd_search(client_t *c, int argc, char *argv[]);
 
+/* 1 nếu s là mã một khu đang có, ví dụ "A". */
+int zone_exists(const char *s);
+
 #endif /* SEAT_H */
