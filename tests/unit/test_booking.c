@@ -84,6 +84,15 @@ static const char *cancel(client_t *c, int peer, char *id)
     return out;
 }
 
+static const char *history(client_t *c, int peer, char *n)
+{
+    char *argv[] = { n };
+    cmd_history(c, n == NULL ? 0 : 1, argv);
+    int r = recv(peer, out, sizeof(out) - 1, 0);
+    out[r > 0 ? r : 0] = '\0';
+    return out;
+}
+
 static int count_rows(const char *sql)
 {
     sqlite3_stmt *st;
@@ -318,6 +327,51 @@ static void test_cancel_too_late(void)
     TEST_ASSERT_EQUAL_INT(1, g_nbookings);
 }
 
+static void test_history(void)
+{
+    int d1 = date_after(time(NULL), 1);
+    char s1[16], want[256];
+    format_date(d1, s1);
+
+    TEST_ASSERT_EQUAL_STRING("131 0\r\n", history(&an, peer_an, NULL));
+    db_insert_booking(1, "A01", 20200101, 8, 9);  /* B1: ngày cũ, còn BOOKED -> DONE */
+    db_insert_booking(1, "A02", 20200101, 13, 15); /* B2 */
+    db_insert_booking(1, "A03", d1, 8, 10);        /* B3: sắp tới, không hiện */
+    db_insert_booking(1, "A04", d1, 13, 14);       /* B4: hủy -> CANCELLED */
+    db_insert_booking(2, "A05", 20200101, 8, 9);   /* B5: của binh */
+    db_cancel_booking(4, 1);
+
+    sprintf(want, "131 3\r\nB4 A04 %s 13-14 CANCELLED\r\nB2 A02 2020-01-01 13-15 DONE\r\n"
+                  "B1 A01 2020-01-01 08-09 DONE\r\n", s1);
+    TEST_ASSERT_EQUAL_STRING(want, history(&an, peer_an, NULL));
+    sprintf(want, "131 1\r\nB4 A04 %s 13-14 CANCELLED\r\n", s1);
+    TEST_ASSERT_EQUAL_STRING(want, history(&an, peer_an, "1"));
+    TEST_ASSERT_EQUAL_INT(0, strncmp("131 3\r\n", history(&an, peer_an, "999"), 7));
+
+    TEST_ASSERT_EQUAL_STRING("200 BAD_COMMAND\r\n", history(&an, peer_an, "0"));
+    TEST_ASSERT_EQUAL_STRING("200 BAD_COMMAND\r\n", history(&an, peer_an, "1000"));
+    TEST_ASSERT_EQUAL_STRING("200 BAD_COMMAND\r\n", history(&an, peer_an, "-1"));
+    TEST_ASSERT_EQUAL_STRING("200 BAD_COMMAND\r\n", history(&an, peer_an, "5x"));
+}
+
+static void test_history_complements_mybookings(void)
+{
+    /* Mỗi lượt nằm ở đúng một trong hai danh sách, tại mọi giờ trong ngày. */
+    int d = date_after(time(NULL), 1);
+    booking_t list[8];
+    history_t hist[8];
+    db_insert_booking(1, "A01", d, 8, 10);
+    db_insert_booking(1, "A02", d, 10, 11);
+    db_insert_booking(1, "A03", d, 13, 17);
+    for (int hour = 0; hour < 24; hour++) {
+        int upcoming = db_my_bookings(1, d, hour, list, 8);
+        int past = db_history(1, d, hour, hist, 8);
+        TEST_ASSERT_EQUAL_INT(3, upcoming + past);
+    }
+    TEST_ASSERT_EQUAL_INT(2, db_history(1, d, 11, hist, 8)); /* 08-10 và 10-11 đã xong */
+    TEST_ASSERT_EQUAL_INT(0, hist[0].cancelled);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -335,5 +389,7 @@ int main(void)
     RUN_TEST(test_my_bookings_today);
     RUN_TEST(test_cancel);
     RUN_TEST(test_cancel_too_late);
+    RUN_TEST(test_history);
+    RUN_TEST(test_history_complements_mybookings);
     return UNITY_END();
 }

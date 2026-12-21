@@ -23,6 +23,7 @@ int cmd_hold(client_t *c, int argc, char *argv[]);
 int cmd_confirm(client_t *c, int argc, char *argv[]);
 int cmd_mybookings(client_t *c, int argc, char *argv[]);
 int cmd_cancel(client_t *c, int argc, char *argv[]);
+int cmd_history(client_t *c, int argc, char *argv[]);
 int cmd_release(client_t *c, int argc, char *argv[]);
 
 #endif /* BOOKING_H */

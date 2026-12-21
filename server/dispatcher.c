@@ -24,22 +24,23 @@ static int cmd_quit(client_t *c, int argc, char *argv[])
 static const struct {
     const char *name;
     handler_fn fn;
-    int nargs;
+    int min_args, max_args;
     int need_login;
     int rest; /* 1 nếu tham số cuối được chứa dấu cách */
 } COMMANDS[] = {
-    { "REGISTER",   cmd_register,   3, 0, 1 },
-    { "LOGIN",      cmd_login,      2, 0, 0 },
-    { "LOGOUT",     cmd_logout,     0, 1, 0 },
-    { "ZONES",      cmd_zones,      0, 1, 0 },
-    { "SEATS",      cmd_seats,      3, 1, 0 },
-    { "SEARCH",     cmd_search,     3, 1, 0 },
-    { "HOLD",       cmd_hold,       3, 1, 0 },
-    { "CONFIRM",    cmd_confirm,    1, 1, 0 },
-    { "RELEASE",    cmd_release,    1, 1, 0 },
-    { "MYBOOKINGS", cmd_mybookings, 0, 1, 0 },
-    { "CANCEL",     cmd_cancel,     1, 1, 0 },
-    { "QUIT",       cmd_quit,       0, 0, 0 },
+    { "REGISTER",   cmd_register,   3, 3, 0, 1 },
+    { "LOGIN",      cmd_login,      2, 2, 0, 0 },
+    { "LOGOUT",     cmd_logout,     0, 0, 1, 0 },
+    { "ZONES",      cmd_zones,      0, 0, 1, 0 },
+    { "SEATS",      cmd_seats,      3, 3, 1, 0 },
+    { "SEARCH",     cmd_search,     3, 3, 1, 0 },
+    { "HOLD",       cmd_hold,       3, 3, 1, 0 },
+    { "CONFIRM",    cmd_confirm,    1, 1, 1, 0 },
+    { "RELEASE",    cmd_release,    1, 1, 1, 0 },
+    { "MYBOOKINGS", cmd_mybookings, 0, 0, 1, 0 },
+    { "CANCEL",     cmd_cancel,     1, 1, 1, 0 },
+    { "HISTORY",    cmd_history,    0, 1, 1, 0 },
+    { "QUIT",       cmd_quit,       0, 0, 0, 0 },
 };
 
 #define NCOMMANDS (int)(sizeof(COMMANDS) / sizeof(COMMANDS[0]))
@@ -86,9 +87,9 @@ int dispatch(client_t *c, char *line)
     char *argv[MAX_ARGS];
     int argc = 0;
     if (i != -1) {
-        int nargs = COMMANDS[i].nargs;
-        while (argc < nargs) {
-            char *arg = next_word(&p, COMMANDS[i].rest && argc == nargs - 1);
+        int max = COMMANDS[i].max_args;
+        while (argc < max) {
+            char *arg = next_word(&p, COMMANDS[i].rest && argc == max - 1);
             if (arg == NULL)
                 break;
             argv[argc++] = arg;
@@ -102,7 +103,7 @@ int dispatch(client_t *c, char *line)
         send_line(c, "200 BAD_COMMAND");
     else if (COMMANDS[i].need_login && !c->logged_in)
         send_line(c, "201 NOT_LOGGED_IN");
-    else if (argc != COMMANDS[i].nargs)
+    else if (argc < COMMANDS[i].min_args || argc > COMMANDS[i].max_args)
         send_line(c, "200 BAD_COMMAND");
     else
         quit = COMMANDS[i].fn(c, argc, argv);

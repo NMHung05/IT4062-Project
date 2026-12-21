@@ -8,6 +8,7 @@
 #include <string.h>
 
 #define MAX_LIST 128 /* số dòng tối đa của MYBOOKINGS, HISTORY */
+#define HISTORY_DEFAULT 20
 
 static int g_next_hold_id = 1;
 
@@ -213,5 +214,48 @@ int cmd_cancel(client_t *c, int argc, char *argv[])
     }
     g_bookings[i] = g_bookings[--g_nbookings];
     send_line(c, "100 OK");
+    return 0;
+}
+
+/* HISTORY [n] */
+int cmd_history(client_t *c, int argc, char *argv[])
+{
+    int max = HISTORY_DEFAULT;
+    if (argc == 1) {
+        /* n gồm 1 đến 3 chữ số, lớn hơn 0; quá MAX_LIST thì lấy MAX_LIST. */
+        max = 0;
+        for (int i = 0; argv[0][i] != '\0'; i++) {
+            if (i == 3 || argv[0][i] < '0' || argv[0][i] > '9') {
+                max = 0;
+                break;
+            }
+            max = max * 10 + (argv[0][i] - '0');
+        }
+        if (max == 0) {
+            send_line(c, "200 BAD_COMMAND");
+            return 0;
+        }
+        if (max > MAX_LIST)
+            max = MAX_LIST;
+    }
+
+    time_t now = time(NULL);
+    history_t list[MAX_LIST];
+    int n = db_history(c->uid, date_after(now, 0), localtime(&now)->tm_hour, list, max);
+    if (n == -1) {
+        send_line(c, "999 UNKNOWN_ERROR");
+        return 0;
+    }
+
+    char buf[MAX_LIST * 50 + 16];
+    char d[16];
+    int len = sprintf(buf, "131 %d\r\n", n);
+    for (int i = 0; i < n; i++) {
+        booking_t *b = &list[i].b;
+        format_date(b->date, d);
+        len += sprintf(buf + len, "B%d %s %s %02d-%02d %s\r\n", b->id, g_seats[b->seat].id, d,
+                       b->h1, b->h2, list[i].cancelled ? "CANCELLED" : "DONE");
+    }
+    send_all(c, buf, len);
     return 0;
 }

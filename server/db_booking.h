@@ -24,4 +24,13 @@ int db_my_bookings(int uid, int today, int hour, booking_t *out, int max);
  * trong một transaction. Trả về 0, hoặc -1 nếu lỗi. */
 int db_cancel_booking(int bid, int uid);
 
+typedef struct {
+    booking_t b;
+    int cancelled; /* 1: CANCELLED, 0: DONE */
+} history_t;
+
+/* Các lượt đã hủy hoặc đã kết thúc của uid, mới nhất trước, tối đa max lượt.
+ * Đây là phần bù của db_my_bookings. Trả về số lượt, hoặc -1 nếu lỗi. */
+int db_history(int uid, int today, int hour, history_t *out, int max);
+
 #endif /* DB_BOOKING_H */

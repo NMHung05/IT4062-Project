@@ -205,3 +205,39 @@ int db_cancel_booking(int bid, int uid)
     sqlite3_exec(g_db, "ROLLBACK", NULL, NULL, NULL);
     return -1;
 }
+
+int db_history(int uid, int today, int hour, history_t *out, int max)
+{
+    const char *sql = "SELECT id, seat_id, date, start_hour, end_hour, status FROM bookings "
+                      "WHERE user_id = ? "
+                      "AND NOT (status = 'BOOKED' AND (date > ? OR (date = ? AND end_hour > ?))) "
+                      "ORDER BY date DESC, start_hour DESC LIMIT ?";
+    sqlite3_stmt *st;
+    if (sqlite3_prepare_v2(g_db, sql, -1, &st, NULL) != SQLITE_OK)
+        return -1;
+
+    char d[16];
+    format_date(today, d);
+    sqlite3_bind_int(st, 1, uid);
+    sqlite3_bind_text(st, 2, d, -1, SQLITE_STATIC);
+    sqlite3_bind_text(st, 3, d, -1, SQLITE_STATIC);
+    sqlite3_bind_int(st, 4, hour);
+    sqlite3_bind_int(st, 5, max);
+
+    int n = 0, ret;
+    while ((ret = sqlite3_step(st)) == SQLITE_ROW) {
+        booking_t *b = &out[n].b;
+        b->id = sqlite3_column_int(st, 0);
+        b->uid = uid;
+        b->seat = seat_index((const char *)sqlite3_column_text(st, 1));
+        b->date = parse_date((const char *)sqlite3_column_text(st, 2));
+        b->h1 = sqlite3_column_int(st, 3);
+        b->h2 = sqlite3_column_int(st, 4);
+        /* Lượt BOOKED đã qua giờ kết thúc được coi là DONE. */
+        out[n].cancelled = strcmp((const char *)sqlite3_column_text(st, 5), "CANCELLED") == 0;
+        if (b->seat != -1)
+            n++;
+    }
+    sqlite3_finalize(st);
+    return ret == SQLITE_DONE ? n : -1;
+}
