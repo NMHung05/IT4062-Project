@@ -1,4 +1,5 @@
 #include "booking.h"
+#include "db_booking.h"
 #include "net.h"
 #include "seat.h"
 #include "timeslot.h"
@@ -60,6 +61,27 @@ void release_holds_of(int uid)
         remove_hold(i);
 }
 
+void expire_holds(time_t now)
+{
+    int i = 0;
+    while (i < g_nholds) {
+        hold_t *h = &g_holds[i];
+        client_t *c = net_find_user(h->uid);
+        if (now >= h->expire) {
+            if (c != NULL)
+                send_line(c, "610 HOLD_EXPIRED H%d", h->id);
+            remove_hold(i); /* phần tử cuối được chép vào i, nên không tăng i */
+            continue;
+        }
+        if (!h->warned && h->expire - now <= HOLD_WARN) {
+            h->warned = 1;
+            if (c != NULL)
+                send_line(c, "611 HOLD_WARNING H%d %d", h->id, (int)(h->expire - now));
+        }
+        i++;
+    }
+}
+
 /* HOLD <chỗ> <ngày> <HH-HH> */
 int cmd_hold(client_t *c, int argc, char *argv[])
 {
@@ -83,10 +105,39 @@ int cmd_hold(client_t *c, int argc, char *argv[])
     else {
         /* Kiểm tra và thêm lượt giữ trong cùng một lần giữ g_lock,
          * nên hai người không thể cùng giữ một chỗ. */
-        hold_t h = { g_next_hold_id++, c->uid, seat, date, h1, h2, time(NULL) + HOLD_SECONDS };
+        hold_t h = { g_next_hold_id++, c->uid, seat, date, h1, h2, time(NULL) + HOLD_SECONDS, 0 };
         g_holds[g_nholds++] = h;
         send_line(c, "120 H%d %d", h.id, HOLD_SECONDS);
     }
+    return 0;
+}
+
+/* CONFIRM <hold_id> */
+int cmd_confirm(client_t *c, int argc, char *argv[])
+{
+    (void)argc;
+    int id = parse_id(argv[0], 'H');
+    int i = find_hold_of(c->uid);
+    /* Lượt đã quá hạn mà luồng hẹn giờ chưa kịp xóa cũng coi như không còn. */
+    if (i == -1 || g_holds[i].id != id || time(NULL) >= g_holds[i].expire) {
+        send_line(c, "302 HOLD_NOT_FOUND");
+        return 0;
+    }
+
+    hold_t h = g_holds[i];
+    int bid = -1;
+    if (g_nbookings < MAX_BOOKINGS)
+        bid = db_insert_booking(h.uid, g_seats[h.seat].id, h.date, h.h1, h.h2);
+    if (bid == -1) {
+        send_line(c, "999 UNKNOWN_ERROR");
+        return 0;
+    }
+
+    /* Ghi DB xong mới sửa RAM, để RAM và DB luôn khớp nhau. */
+    remove_hold(i);
+    booking_t b = { bid, h.uid, h.seat, h.date, h.h1, h.h2 };
+    g_bookings[g_nbookings++] = b;
+    send_line(c, "121 B%d", bid);
     return 0;
 }
 

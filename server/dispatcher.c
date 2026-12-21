@@ -35,6 +35,7 @@ static const struct {
     { "SEATS",    cmd_seats,    3, 1, 0 },
     { "SEARCH",   cmd_search,   3, 1, 0 },
     { "HOLD",     cmd_hold,     3, 1, 0 },
+    { "CONFIRM",  cmd_confirm,  1, 1, 0 },
     { "RELEASE",  cmd_release,  1, 1, 0 },
     { "QUIT",     cmd_quit,     0, 0, 0 },
 };

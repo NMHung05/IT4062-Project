@@ -1,6 +1,7 @@
 #include "booking.h"
 #include "db.h"
 #include "db_booking.h"
+#include "db_user.h"
 #include "seat.h"
 #include "timeslot.h"
 #include "unity.h"
@@ -29,6 +30,7 @@ void setUp(void)
 {
     TEST_ASSERT_EQUAL_INT(0, db_open(":memory:"));
     TEST_ASSERT_EQUAL_INT(0, db_load_seats());
+    TEST_ASSERT_EQUAL_INT(0, db_create_user("binhtran", "x", "Bình")); /* id 2, admin là id 1 */
     g_nbookings = 0;
     g_nholds = 0;
     make_client(&an, &peer_an, 1);
@@ -54,6 +56,25 @@ static const char *hold(client_t *c, int peer, char *seat, char *date, char *hou
     int n = recv(peer, out, sizeof(out) - 1, 0);
     out[n > 0 ? n : 0] = '\0';
     return out;
+}
+
+static const char *confirm(client_t *c, int peer, char *id)
+{
+    char *argv[] = { id };
+    cmd_confirm(c, 1, argv);
+    int n = recv(peer, out, sizeof(out) - 1, 0);
+    out[n > 0 ? n : 0] = '\0';
+    return out;
+}
+
+static int count_rows(const char *sql)
+{
+    sqlite3_stmt *st;
+    sqlite3_prepare_v2(g_db, sql, -1, &st, NULL);
+    sqlite3_step(st);
+    int n = sqlite3_column_int(st, 0);
+    sqlite3_finalize(st);
+    return n;
 }
 
 static const char *release(client_t *c, int peer, char *id)
@@ -128,6 +149,88 @@ static void test_release_holds_of(void)
     TEST_ASSERT_EQUAL_INT(0, g_nholds);
 }
 
+static void test_expire_holds(void)
+{
+    hold(&an, peer_an, "A05", tomorrow, "08-10");
+    hold(&binh, peer_binh, "A06", tomorrow, "08-10");
+    time_t t = g_holds[0].expire;
+    g_holds[1].expire = t + 30;
+
+    expire_holds(t - HOLD_WARN - 1); /* còn 11 giây: chưa cảnh báo */
+    TEST_ASSERT_EQUAL_INT(0, g_holds[0].warned);
+    expire_holds(t - HOLD_WARN);
+    TEST_ASSERT_EQUAL_INT(1, g_holds[0].warned);
+    TEST_ASSERT_EQUAL_INT(0, g_holds[1].warned);
+
+    expire_holds(t); /* lượt của an hết hạn, lượt của binh còn */
+    TEST_ASSERT_EQUAL_INT(1, g_nholds);
+    TEST_ASSERT_EQUAL_INT(2, g_holds[0].uid);
+    TEST_ASSERT_EQUAL_INT(0, strncmp(hold(&an, peer_an, "A05", tomorrow, "08-10"), "120 H", 5));
+
+    expire_holds(t + 100);
+    TEST_ASSERT_EQUAL_INT(0, g_nholds);
+}
+
+static void test_confirm(void)
+{
+    char id[16];
+    sscanf(hold(&an, peer_an, "A05", tomorrow, "08-10"), "120 %15s", id);
+    TEST_ASSERT_EQUAL_STRING("302 HOLD_NOT_FOUND\r\n", confirm(&binh, peer_binh, id));
+    TEST_ASSERT_EQUAL_STRING("302 HOLD_NOT_FOUND\r\n", confirm(&an, peer_an, "H999"));
+    TEST_ASSERT_EQUAL_STRING("121 B1\r\n", confirm(&an, peer_an, id));
+    TEST_ASSERT_EQUAL_STRING("302 HOLD_NOT_FOUND\r\n", confirm(&an, peer_an, id));
+
+    TEST_ASSERT_EQUAL_INT(0, g_nholds);
+    TEST_ASSERT_EQUAL_INT(1, g_nbookings);
+    TEST_ASSERT_EQUAL_INT(S_BOOKED, seat_state(g_bookings[0].seat, g_bookings[0].date, 9, 10));
+    TEST_ASSERT_EQUAL_INT(1, count_rows("SELECT COUNT(*) FROM bookings WHERE user_id = 1 AND seat_id = 'A05'"));
+    TEST_ASSERT_EQUAL_INT(2, count_rows("SELECT COUNT(*) FROM booking_slots WHERE booking_id = 1"));
+
+    /* Đã đặt thì không giữ được chỗ khác trùng giờ, người khác không giữ được chỗ đó. */
+    TEST_ASSERT_EQUAL_STRING("307 OVERLAP\r\n", hold(&an, peer_an, "A06", tomorrow, "09-11"));
+    TEST_ASSERT_EQUAL_STRING("301 SEAT_UNAVAILABLE\r\n", hold(&binh, peer_binh, "A05", tomorrow, "09-10"));
+}
+
+static void test_confirm_expired(void)
+{
+    char id[16];
+    sscanf(hold(&an, peer_an, "A05", tomorrow, "08-10"), "120 %15s", id);
+    g_holds[0].expire = time(NULL); /* hết hạn nhưng luồng hẹn giờ chưa xóa */
+    TEST_ASSERT_EQUAL_STRING("302 HOLD_NOT_FOUND\r\n", confirm(&an, peer_an, id));
+    TEST_ASSERT_EQUAL_INT(0, g_nbookings);
+}
+
+static void test_insert_rollback(void)
+{
+    int d = date_after(time(NULL), 1);
+    TEST_ASSERT_EQUAL_INT(1, db_insert_booking(1, "A05", d, 8, 10));
+    /* Trùng giờ 9 với lượt trên: cả transaction bị hủy. */
+    TEST_ASSERT_EQUAL_INT(-1, db_insert_booking(2, "A05", d, 9, 11));
+    TEST_ASSERT_EQUAL_INT(1, count_rows("SELECT COUNT(*) FROM bookings"));
+    TEST_ASSERT_EQUAL_INT(2, count_rows("SELECT COUNT(*) FROM booking_slots"));
+    /* Sau rollback vẫn ghi tiếp được. */
+    TEST_ASSERT_EQUAL_INT(2, db_insert_booking(2, "A05", d, 10, 12)); /* rollback trả lại cả mã 2 */
+}
+
+static void test_load_bookings(void)
+{
+    int d = date_after(time(NULL), 1);
+    db_insert_booking(2, "B03", d, 13, 15);
+    db_insert_booking(1, "A01", 20200101, 8, 9); /* ngày cũ: không nạp */
+    sqlite3_exec(g_db, "INSERT INTO bookings (user_id, seat_id, date, start_hour, end_hour, status) "
+                       "VALUES (1, 'A02', '2099-01-01', 8, 9, 'CANCELLED')", NULL, NULL, NULL);
+
+    TEST_ASSERT_EQUAL_INT(0, db_load_bookings());
+    TEST_ASSERT_EQUAL_INT(1, g_nbookings);
+    booking_t *b = &g_bookings[0];
+    TEST_ASSERT_EQUAL_INT(1, b->id);
+    TEST_ASSERT_EQUAL_INT(2, b->uid);
+    TEST_ASSERT_EQUAL_STRING("B03", g_seats[b->seat].id);
+    TEST_ASSERT_EQUAL_INT(d, b->date);
+    TEST_ASSERT_EQUAL_INT(13, b->h1);
+    TEST_ASSERT_EQUAL_INT(15, b->h2);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -136,5 +239,10 @@ int main(void)
     RUN_TEST(test_hold_errors);
     RUN_TEST(test_release);
     RUN_TEST(test_release_holds_of);
+    RUN_TEST(test_expire_holds);
+    RUN_TEST(test_confirm);
+    RUN_TEST(test_confirm_expired);
+    RUN_TEST(test_insert_rollback);
+    RUN_TEST(test_load_bookings);
     return UNITY_END();
 }

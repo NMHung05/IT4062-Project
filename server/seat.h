@@ -9,34 +9,45 @@
 
 #include <time.h>
 
-#define MAX_ZONES    26
-#define MAX_SEATS    200
-#define MAX_HOLDS    MAX_CLIENTS /* mỗi người giữ tối đa một chỗ */
-#define MAX_BOOKINGS 20000       /* 200 ghế x 14 giờ x 7 ngày */
+#define MAX_ZONES 26
+#define MAX_SEATS 200
+#define MAX_HOLDS MAX_CLIENTS /* mỗi người giữ tối đa một chỗ */
+#define MAX_BOOKINGS 20000    /* 200 ghế x 14 giờ x 7 ngày */
 
-typedef enum { S_FREE, S_HELD, S_BOOKED, S_LOCKED } seat_state_t;
+typedef enum
+{
+    S_FREE,
+    S_HELD,
+    S_BOOKED,
+    S_LOCKED
+} seat_state_t;
 
-typedef struct {
+typedef struct
+{
     char id; /* 'A' */
     char description[64];
 } zone_t;
 
-typedef struct {
+typedef struct
+{
     char id[8]; /* "A05" */
     char zone;
     int locked;
 } seat_t;
 
 /* Trong hai cấu trúc dưới, seat là vị trí trong g_seats, date dạng YYYYMMDD. */
-typedef struct {
+typedef struct
+{
     int id; /* bookings.id trong DB */
     int uid, seat, date, h1, h2;
 } booking_t;
 
-typedef struct {
+typedef struct
+{
     int id;
     int uid, seat, date, h1, h2;
     time_t expire;
+    int warned;
 } hold_t;
 
 /* Chỉ dùng khi đang giữ g_lock. */

@@ -21,6 +21,7 @@ find_package(SQLite3 REQUIRED)
 find_package(OpenSSL REQUIRED)
 add_library(server_core STATIC
     server/net.c
+    server/timer.c
     server/dispatcher.c
     server/db.c
     server/db_user.c

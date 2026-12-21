@@ -42,7 +42,7 @@ static void add_booking(int seat, int date, int h1, int h2)
 
 static void add_hold(int seat, int date, int h1, int h2)
 {
-    hold_t h = { 1, 1, seat, date, h1, h2, 0 };
+    hold_t h = { 1, 1, seat, date, h1, h2, 0, 0 };
     g_holds[g_nholds++] = h;
 }
 
