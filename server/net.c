@@ -1,4 +1,5 @@
 #include "net.h"
+#include "booking.h"
 #include "dispatcher.h"
 #include "protocol.h"
 
@@ -100,6 +101,8 @@ static void *client_thread(void *arg)
     }
 
     pthread_mutex_lock(&g_lock);
+    if (c->logged_in)
+        release_holds_of(c->uid);
     client_remove(c);
     pthread_mutex_unlock(&g_lock);
 

@@ -1,4 +1,5 @@
 #include "account.h"
+#include "booking.h"
 #include "db_user.h"
 #include "net.h"
 
@@ -115,6 +116,7 @@ int cmd_logout(client_t *c, int argc, char *argv[])
 {
     (void)argc;
     (void)argv;
+    release_holds_of(c->uid);
     c->logged_in = 0;
     c->uid = 0;
     c->is_admin = 0;

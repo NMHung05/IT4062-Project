@@ -28,6 +28,7 @@ add_library(server_core STATIC
     server/account.c
     server/timeslot.c
     server/seat.c
+    server/booking.c
 )
 target_link_libraries(server_core PUBLIC Threads::Threads SQLite::SQLite3 OpenSSL::Crypto)
 target_include_directories(server_core PUBLIC server)
@@ -52,3 +53,4 @@ endfunction()
 add_unit_test(test_timeslot)
 add_unit_test(test_db)
 add_unit_test(test_seat)
+add_unit_test(test_booking)

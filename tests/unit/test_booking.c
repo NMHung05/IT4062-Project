@@ -1,0 +1,140 @@
+#include "booking.h"
+#include "db.h"
+#include "db_booking.h"
+#include "seat.h"
+#include "timeslot.h"
+#include "unity.h"
+
+#include <stdio.h>
+#include <sys/socket.h>
+#include <string.h>
+#include <unistd.h>
+
+static client_t an, binh;
+static int peer_an, peer_binh;
+static char tomorrow[16];
+static char out[256];
+
+static void make_client(client_t *c, int *peer, int uid)
+{
+    int fds[2];
+    TEST_ASSERT_EQUAL_INT(0, socketpair(AF_UNIX, SOCK_STREAM, 0, fds));
+    c->fd = fds[0];
+    c->uid = uid;
+    c->logged_in = 1;
+    *peer = fds[1];
+}
+
+void setUp(void)
+{
+    TEST_ASSERT_EQUAL_INT(0, db_open(":memory:"));
+    TEST_ASSERT_EQUAL_INT(0, db_load_seats());
+    g_nbookings = 0;
+    g_nholds = 0;
+    make_client(&an, &peer_an, 1);
+    make_client(&binh, &peer_binh, 2);
+    int d = date_after(time(NULL), 1);
+    snprintf(tomorrow, sizeof(tomorrow), "%04d-%02d-%02d", d / 10000, d / 100 % 100, d % 100);
+}
+
+void tearDown(void)
+{
+    db_close();
+    close(an.fd);
+    close(peer_an);
+    close(binh.fd);
+    close(peer_binh);
+}
+
+/* Gửi HOLD hoặc RELEASE và trả về phản hồi. */
+static const char *hold(client_t *c, int peer, char *seat, char *date, char *hours)
+{
+    char *argv[] = { seat, date, hours };
+    cmd_hold(c, 3, argv);
+    int n = recv(peer, out, sizeof(out) - 1, 0);
+    out[n > 0 ? n : 0] = '\0';
+    return out;
+}
+
+static const char *release(client_t *c, int peer, char *id)
+{
+    char *argv[] = { id };
+    cmd_release(c, 1, argv);
+    int n = recv(peer, out, sizeof(out) - 1, 0);
+    out[n > 0 ? n : 0] = '\0';
+    return out;
+}
+
+static void test_parse_id(void)
+{
+    TEST_ASSERT_EQUAL_INT(12, parse_id("H12", 'H'));
+    TEST_ASSERT_EQUAL_INT(0, parse_id("B12", 'H'));
+    TEST_ASSERT_EQUAL_INT(0, parse_id("H", 'H'));
+    TEST_ASSERT_EQUAL_INT(0, parse_id("12", 'H'));
+    TEST_ASSERT_EQUAL_INT(0, parse_id("H1x", 'H'));
+    TEST_ASSERT_EQUAL_INT(0, parse_id("H1234567890", 'H'));
+}
+
+static void test_hold_and_conflict(void)
+{
+    TEST_ASSERT_EQUAL_STRING("120 H1 60\r\n", hold(&an, peer_an, "A05", tomorrow, "08-10"));
+    TEST_ASSERT_EQUAL_INT(1, g_nholds);
+    TEST_ASSERT_EQUAL_INT(S_HELD, seat_state(4, date_after(time(NULL), 1), 9, 10));
+    TEST_ASSERT_EQUAL_STRING("301 SEAT_UNAVAILABLE\r\n", hold(&binh, peer_binh, "A05", tomorrow, "09-11"));
+    TEST_ASSERT_EQUAL_STRING("120 H2 60\r\n", hold(&binh, peer_binh, "A05", tomorrow, "10-12"));
+    TEST_ASSERT_EQUAL_STRING("306 HOLD_LIMIT\r\n", hold(&an, peer_an, "A06", tomorrow, "08-10"));
+}
+
+static void test_hold_errors(void)
+{
+    TEST_ASSERT_EQUAL_STRING("300 SEAT_NOT_FOUND\r\n", hold(&an, peer_an, "Z99", tomorrow, "08-10"));
+    TEST_ASSERT_EQUAL_STRING("305 INVALID_TIME\r\n", hold(&an, peer_an, "A05", tomorrow, "20-22"));
+    TEST_ASSERT_EQUAL_STRING("305 INVALID_TIME\r\n", hold(&an, peer_an, "A05", "2020-01-01", "08-10"));
+    TEST_ASSERT_EQUAL_STRING("305 INVALID_TIME\r\n", hold(&an, peer_an, "A05", tomorrow, "8-10"));
+
+    booking_t b = { 1, 1, 10, date_after(time(NULL), 1), 9, 11 };
+    g_bookings[g_nbookings++] = b;
+    TEST_ASSERT_EQUAL_STRING("307 OVERLAP\r\n", hold(&an, peer_an, "A05", tomorrow, "08-10"));
+    TEST_ASSERT_EQUAL_STRING("301 SEAT_UNAVAILABLE\r\n", hold(&binh, peer_binh, "A11", tomorrow, "08-10"));
+
+    g_seats[5].locked = 1;
+    TEST_ASSERT_EQUAL_STRING("301 SEAT_UNAVAILABLE\r\n", hold(&binh, peer_binh, "A06", tomorrow, "08-10"));
+    TEST_ASSERT_EQUAL_INT(0, g_nholds);
+}
+
+static void test_release(void)
+{
+    /* Mã giữ chỗ tăng dần qua các test, nên lấy mã từ phản hồi. */
+    char id[16], wrong[16];
+    sscanf(hold(&an, peer_an, "A05", tomorrow, "08-10"), "120 %15s", id);
+    hold(&binh, peer_binh, "A06", tomorrow, "08-10");
+    snprintf(wrong, sizeof(wrong), "X%s", id + 1);
+
+    TEST_ASSERT_EQUAL_STRING("302 HOLD_NOT_FOUND\r\n", release(&binh, peer_binh, id));
+    TEST_ASSERT_EQUAL_STRING("302 HOLD_NOT_FOUND\r\n", release(&an, peer_an, wrong));
+    TEST_ASSERT_EQUAL_STRING("100 OK\r\n", release(&an, peer_an, id));
+    TEST_ASSERT_EQUAL_STRING("302 HOLD_NOT_FOUND\r\n", release(&an, peer_an, id));
+    TEST_ASSERT_EQUAL_INT(1, g_nholds);
+    TEST_ASSERT_EQUAL_INT(2, g_holds[0].uid);
+    TEST_ASSERT_EQUAL_INT(0, strncmp(hold(&an, peer_an, "A05", tomorrow, "08-10"), "120 H", 5));
+}
+
+static void test_release_holds_of(void)
+{
+    hold(&an, peer_an, "A05", tomorrow, "08-10");
+    release_holds_of(2);
+    TEST_ASSERT_EQUAL_INT(1, g_nholds);
+    release_holds_of(1);
+    TEST_ASSERT_EQUAL_INT(0, g_nholds);
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_parse_id);
+    RUN_TEST(test_hold_and_conflict);
+    RUN_TEST(test_hold_errors);
+    RUN_TEST(test_release);
+    RUN_TEST(test_release_holds_of);
+    return UNITY_END();
+}
