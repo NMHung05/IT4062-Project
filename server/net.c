@@ -45,6 +45,19 @@ client_t *net_find_user(int uid)
 
 /* ---- Gửi ---- */
 
+int send_all(client_t *c, const char *buf, int len)
+{
+    /* send() có thể chỉ gửi được một phần, nên gửi lặp đến khi hết. */
+    int sent = 0;
+    while (sent < len) {
+        int n = send(c->fd, buf + sent, len - sent, 0);
+        if (n <= 0)
+            return -1;
+        sent += n;
+    }
+    return 0;
+}
+
 int send_line(client_t *c, const char *fmt, ...)
 {
     char buf[PROTO_MAX_LINE];
@@ -55,19 +68,10 @@ int send_line(client_t *c, const char *fmt, ...)
     if (len < 0)
         return -1;
     if (len > (int)sizeof(buf) - 3)
-        len = (int)sizeof(buf) - 3;          /* dòng quá dài thì cắt bớt */
+        len = (int)sizeof(buf) - 3; /* dòng quá dài thì cắt bớt */
     buf[len++] = '\r';
     buf[len++] = '\n';
-
-    /* send() có thể chỉ gửi được một phần, nên gửi lặp đến khi hết. */
-    int sent = 0;
-    while (sent < len) {
-        int n = send(c->fd, buf + sent, len - sent, 0);
-        if (n <= 0)
-            return -1;
-        sent += n;
-    }
-    return 0;
+    return send_all(c, buf, len);
 }
 
 /* ---- Luồng xử lý một client ---- */

@@ -31,6 +31,8 @@ static const struct {
     { "LOGIN",    cmd_login,    2, 0, 0 },
     { "LOGOUT",   cmd_logout,   0, 1, 0 },
     { "ZONES",    cmd_zones,    0, 1, 0 },
+    { "SEATS",    cmd_seats,    3, 1, 0 },
+    { "SEARCH",   cmd_search,   3, 1, 0 },
     { "QUIT",     cmd_quit,     0, 0, 0 },
 };
 

@@ -18,6 +18,9 @@ void net_shutdown(void);
  * Phải gọi khi đang giữ g_lock. */
 client_t *net_find_user(int uid);
 
+/* Gửi hết len byte. Phải gọi khi đang giữ g_lock. Trả về 0, hoặc -1 nếu lỗi. */
+int send_all(client_t *c, const char *buf, int len);
+
 /* Gửi một dòng (kiểu printf) tới client, tự thêm "\r\n".
  * Phải gọi khi đang giữ g_lock. Trả về 0 nếu gửi hết, -1 nếu lỗi. */
 int send_line(client_t *c, const char *fmt, ...);

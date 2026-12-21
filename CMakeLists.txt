@@ -19,8 +19,7 @@ include_directories(common)
 find_package(Threads REQUIRED)
 find_package(SQLite3 REQUIRED)
 find_package(OpenSSL REQUIRED)
-add_executable(server
-    server/main.c
+add_library(server_core STATIC
     server/net.c
     server/dispatcher.c
     server/db.c
@@ -30,7 +29,11 @@ add_executable(server
     server/timeslot.c
     server/seat.c
 )
-target_link_libraries(server PRIVATE Threads::Threads SQLite::SQLite3 OpenSSL::Crypto)
+target_link_libraries(server_core PUBLIC Threads::Threads SQLite::SQLite3 OpenSSL::Crypto)
+target_include_directories(server_core PUBLIC server)
+
+add_executable(server server/main.c)
+target_link_libraries(server PRIVATE server_core)
 
 # --- Unity (third_party/unity, MIT) ---
 add_library(unity STATIC third_party/unity/unity.c)
@@ -39,16 +42,13 @@ target_include_directories(unity PUBLIC third_party/unity)
 # --- Unit test ---
 enable_testing()
 
-# Thêm một test: add_unit_test(test_xxx <các file .c cần test>)
+# Thêm một test: add_unit_test(test_xxx)
 function(add_unit_test name)
-    add_executable(${name} tests/unit/${name}.c ${ARGN})
-    target_include_directories(${name} PRIVATE server)
-    target_link_libraries(${name} PRIVATE unity Threads::Threads SQLite::SQLite3 OpenSSL::Crypto)
+    add_executable(${name} tests/unit/${name}.c)
+    target_link_libraries(${name} PRIVATE server_core unity)
     add_test(NAME ${name} COMMAND ${name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endfunction()
 
-add_unit_test(test_timeslot server/timeslot.c)
-add_unit_test(test_db
-    server/db.c server/db_user.c server/db_booking.c
-    server/seat.c server/net.c server/dispatcher.c server/account.c
-)
+add_unit_test(test_timeslot)
+add_unit_test(test_db)
+add_unit_test(test_seat)
