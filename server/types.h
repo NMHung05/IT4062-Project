@@ -22,6 +22,7 @@ typedef struct client
     int logged_in;            /* 1 nếu phiên này đã đăng nhập */
     int uid;                  /* users.id, chỉ có nghĩa khi logged_in */
     int is_admin;
+    int fails;                /* số lần LOGIN sai liên tiếp */
     watch_t watch[MAX_WATCH]; /* các cặp (khu, ngày) đang WATCH */
     int nwatch;
     struct client *next; /* danh sách liên kết các client đang kết nối */

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#define MAX_LOGIN_FAILS 5
 #define HASH_HEX_LEN (2 * SHA256_DIGEST_LENGTH + 1)
 
 /* 4-20 ký tự chữ hoặc số */
@@ -104,6 +105,11 @@ int cmd_login(client_t *c, int argc, char *argv[])
     else if (ret == 1 || strcmp(hash, u.pass_hash) != 0)
     {
         send_line(c, "212 WRONG_CREDENTIALS");
+        if (++c->fails == MAX_LOGIN_FAILS)
+        {
+            send_line(c, "690 KICKED WRONG_PASSWORD");
+            return 1; /* đóng kết nối */
+        }
     }
     else if (u.locked)
     {
@@ -115,6 +121,7 @@ int cmd_login(client_t *c, int argc, char *argv[])
     }
     else
     {
+        c->fails = 0;
         c->logged_in = 1;
         c->uid = u.id;
         c->is_admin = u.is_admin;
@@ -134,5 +141,55 @@ int cmd_logout(client_t *c, int argc, char *argv[])
     c->uid = 0;
     c->is_admin = 0;
     send_line(c, "100 OK");
+    return 0;
+}
+
+/* PROFILE */
+int cmd_profile(client_t *c, int argc, char *argv[])
+{
+    (void)argc;
+    (void)argv;
+    profile_t p;
+    if (db_get_profile(c->uid, &p) == 0)
+        send_line(c, "100 %s %d %s", p.username, p.nbookings, p.fullname);
+    else
+        send_line(c, "999 UNKNOWN_ERROR");
+    return 0;
+}
+
+/* UPDATE_NAME <họ tên mới> */
+int cmd_update_name(client_t *c, int argc, char *argv[])
+{
+    (void)argc;
+    if (!valid_fullname(argv[0]))
+        send_line(c, "211 INVALID_INPUT");
+    else if (db_update_name(c->uid, argv[0]) == 0)
+        send_line(c, "100 OK");
+    else
+        send_line(c, "999 UNKNOWN_ERROR");
+    return 0;
+}
+
+/* CHPASS <pass cũ> <pass mới> */
+int cmd_chpass(client_t *c, int argc, char *argv[])
+{
+    (void)argc;
+    if (!valid_password(argv[1]))
+    {
+        send_line(c, "211 INVALID_INPUT");
+        return 0;
+    }
+
+    char old_hash[HASH_HEX_LEN], new_hash[HASH_HEX_LEN];
+    hash_password(argv[0], old_hash);
+    hash_password(argv[1], new_hash);
+
+    int ret = db_change_pass(c->uid, old_hash, new_hash);
+    if (ret == 0)
+        send_line(c, "100 OK");
+    else if (ret == 1)
+        send_line(c, "212 WRONG_CREDENTIALS");
+    else
+        send_line(c, "999 UNKNOWN_ERROR");
     return 0;
 }
