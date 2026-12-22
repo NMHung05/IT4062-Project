@@ -189,6 +189,22 @@ static void test_unwait_and_mywaits(void)
     TEST_ASSERT_EQUAL_INT(1, g_waits[1].uid);
 }
 
+static void test_seat_freed_offline(void)
+{
+    /* Người chờ không online: không giữ hộ, mục chờ vẫn còn. */
+    busy("A05", 8, 10);
+    wait_(&an, peer_an, "A05", tomorrow, "08-10");
+    g_nbookings = 0;
+    seat_freed(find_seat("A05"), d1, 8, 10);
+    TEST_ASSERT_EQUAL_INT(0, g_nholds);
+    TEST_ASSERT_EQUAL_INT(1, g_nwaits);
+
+    remove_wait_id(0); /* mã không có: bỏ qua */
+    TEST_ASSERT_EQUAL_INT(1, g_nwaits);
+    remove_wait_id(last_id());
+    TEST_ASSERT_EQUAL_INT(0, g_nwaits);
+}
+
 static void test_expire_waits(void)
 {
     /* Giả sử bây giờ là 07:30 ngày 2026-12-01. */
@@ -223,6 +239,7 @@ int main(void)
     RUN_TEST(test_wait_errors);
     RUN_TEST(test_wait_zone);
     RUN_TEST(test_unwait_and_mywaits);
+    RUN_TEST(test_seat_freed_offline);
     RUN_TEST(test_expire_waits);
     return UNITY_END();
 }

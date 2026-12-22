@@ -129,8 +129,8 @@ int cmd_logout(client_t *c, int argc, char *argv[])
     (void)argc;
     (void)argv;
     c->nwatch = 0;
-    release_holds_of(c->uid);
     c->logged_in = 0;
+    release_holds_of(c->uid);
     c->uid = 0;
     c->is_admin = 0;
     send_line(c, "100 OK");

@@ -3,6 +3,7 @@
 #include "net.h"
 #include "seat.h"
 #include "timeslot.h"
+#include "watch.h"
 
 #include <stdio.h>
 
@@ -14,6 +15,15 @@ static void remove_wait(int i)
     for (int j = i; j < g_nwaits - 1; j++)
         g_waits[j] = g_waits[j + 1];
     g_nwaits--;
+}
+
+void remove_wait_id(int id)
+{
+    for (int i = 0; i < g_nwaits; i++)
+        if (g_waits[i].id == id) {
+            remove_wait(i);
+            return;
+        }
 }
 
 /* Vị trí của mục i: số mục cùng đích, cùng ngày, giờ giao nhau, tính từ đầu hàng tới i. */
@@ -50,6 +60,44 @@ static int has_same_wait(int uid, int seat, char zone, int date, int h1, int h2)
             return 1;
     }
     return 0;
+}
+
+/* 1 nếu mục chờ w nhận được ghế seat ngay lúc này. */
+static int can_serve(wait_t *w, int seat)
+{
+    if (w->seat != seat && !(w->seat == -1 && w->zone == g_seats[seat].zone))
+        return 0;
+    return seat_state(seat, w->date, w->h1, w->h2) == S_FREE
+        && slot_bookable(w->date, w->h1, w->h2, time(NULL))
+        && net_find_user(w->uid) != NULL
+        && find_hold_of(w->uid) == -1
+        && !has_overlap_booking(w->uid, w->date, w->h1, w->h2);
+}
+
+void seat_freed(int seat, int date, int h1, int h2)
+{
+    char d[16];
+    format_date(date, d);
+
+    /* Vùng trống dài tối đa MAX_HOURS giờ nên có tối đa ngần ấy người nhận. */
+    wait_t served[MAX_HOURS];
+    int n = 0;
+    for (int i = 0; i < g_nwaits && g_nholds < MAX_HOLDS; i++) {
+        wait_t *w = &g_waits[i];
+        if (w->date != date || w->h1 >= h2 || h1 >= w->h2 || !can_serve(w, seat))
+            continue;
+        int id = add_hold(w->uid, seat, date, w->h1, w->h2, w->id);
+        send_line(net_find_user(w->uid), "620 WAIT_READY W%d H%d %s %s %02d-%02d %d",
+                  w->id, id, g_seats[seat].id, d, w->h1, w->h2, HOLD_SECONDS);
+        served[n++] = *w;
+    }
+
+    /* Chuyển trọn khung giờ cho người khác: ghế vẫn HELD nên không báo gì. */
+    if (n == 1 && served[0].h1 == h1 && served[0].h2 == h2)
+        return;
+    notify_seat(seat, date, h1, h2, "FREE");
+    for (int i = 0; i < n; i++)
+        notify_seat(seat, date, served[i].h1, served[i].h2, "HELD");
 }
 
 void expire_waits(time_t now)

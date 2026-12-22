@@ -12,6 +12,12 @@
 /* Đọc mã dạng "H12" với prefix 'H', trả về 0 nếu sai định dạng. */
 int parse_id(const char *s, char prefix);
 
+/* Vị trí lượt giữ của uid trong g_holds, -1 nếu không giữ chỗ nào. */
+int find_hold_of(int uid);
+
+/* Thêm lượt giữ 60 giây, trả về mã. Người gọi phải kiểm tra điều kiện trước. */
+int add_hold(int uid, int seat, int date, int h1, int h2, int wait_id);
+
 /* Bỏ lượt giữ của uid (khi LOGOUT hoặc mất kết nối). Gọi khi đang giữ g_lock. */
 void release_holds_of(int uid);
 

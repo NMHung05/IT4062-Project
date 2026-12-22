@@ -49,6 +49,7 @@ typedef struct
     int uid, seat, date, h1, h2;
     time_t expire;
     int warned;
+    int wait_id; 
 } hold_t;
 
 typedef struct {

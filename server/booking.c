@@ -3,6 +3,7 @@
 #include "net.h"
 #include "seat.h"
 #include "timeslot.h"
+#include "waitlist.h"
 #include "watch.h"
 
 #include <stdio.h>
@@ -26,12 +27,19 @@ int parse_id(const char *s, char prefix)
     return id;
 }
 
-static int find_hold_of(int uid)
+int find_hold_of(int uid)
 {
     for (int i = 0; i < g_nholds; i++)
         if (g_holds[i].uid == uid)
             return i;
     return -1;
+}
+
+int add_hold(int uid, int seat, int date, int h1, int h2, int wait_id)
+{
+    hold_t h = { g_next_hold_id++, uid, seat, date, h1, h2, time(NULL) + HOLD_SECONDS, 0, wait_id };
+    g_holds[g_nholds++] = h;
+    return h.id;
 }
 
 /* Xóa phần tử i: chép phần tử cuối vào chỗ đó. */
@@ -40,12 +48,13 @@ static void remove_hold(int i)
     g_holds[i] = g_holds[--g_nholds];
 }
 
-/* Bỏ lượt giữ i và báo chỗ đã trống. */
+/* Bỏ lượt giữ i (và mục chờ sinh ra nó), chuyển chỗ cho người chờ kế tiếp. */
 static void free_hold(int i)
 {
     hold_t h = g_holds[i];
     remove_hold(i);
-    notify_seat(h.seat, h.date, h.h1, h.h2, "FREE");
+    remove_wait_id(h.wait_id);
+    seat_freed(h.seat, h.date, h.h1, h.h2);
 }
 
 static int find_booking(int id, int uid)
@@ -117,9 +126,8 @@ int cmd_hold(client_t *c, int argc, char *argv[])
     else {
         /* Kiểm tra và thêm lượt giữ trong cùng một lần giữ g_lock,
          * nên hai người không thể cùng giữ một chỗ. */
-        hold_t h = { g_next_hold_id++, c->uid, seat, date, h1, h2, time(NULL) + HOLD_SECONDS, 0 };
-        g_holds[g_nholds++] = h;
-        send_line(c, "120 H%d %d", h.id, HOLD_SECONDS);
+        int id = add_hold(c->uid, seat, date, h1, h2, 0);
+        send_line(c, "120 H%d %d", id, HOLD_SECONDS);
         notify_seat(seat, date, h1, h2, "HELD");
     }
     return 0;
@@ -148,6 +156,7 @@ int cmd_confirm(client_t *c, int argc, char *argv[])
 
     /* Ghi DB xong mới sửa RAM, để RAM và DB luôn khớp nhau. */
     remove_hold(i);
+    remove_wait_id(h.wait_id);
     booking_t b = { bid, h.uid, h.seat, h.date, h.h1, h.h2 };
     g_bookings[g_nbookings++] = b;
     send_line(c, "121 B%d", bid);
@@ -217,7 +226,7 @@ int cmd_cancel(client_t *c, int argc, char *argv[])
     booking_t old = *b;
     g_bookings[i] = g_bookings[--g_nbookings];
     send_line(c, "100 OK");
-    notify_seat(old.seat, old.date, old.h1, old.h2, "FREE");
+    seat_freed(old.seat, old.date, old.h1, old.h2);
     return 0;
 }
 
