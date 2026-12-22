@@ -14,6 +14,8 @@ seat_t g_seats[MAX_SEATS];
 int g_nseats = 0;
 booking_t g_bookings[MAX_BOOKINGS];
 int g_nbookings = 0;
+wait_t g_waits[MAX_WAITS];
+int g_nwaits = 0;
 hold_t g_holds[MAX_HOLDS];
 int g_nholds = 0;
 
@@ -59,6 +61,14 @@ seat_state_t seat_state(int seat, int date, int h1, int h2)
             return S_HELD;
     }
     return S_FREE;
+}
+
+int find_seat(const char *id)
+{
+    for (int i = 0; i < g_nseats; i++)
+        if (strcmp(g_seats[i].id, id) == 0)
+            return i;
+    return -1;
 }
 
 int zone_exists(const char *s)

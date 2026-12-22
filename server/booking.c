@@ -26,14 +26,6 @@ int parse_id(const char *s, char prefix)
     return id;
 }
 
-static int find_seat(const char *id)
-{
-    for (int i = 0; i < g_nseats; i++)
-        if (strcmp(g_seats[i].id, id) == 0)
-            return i;
-    return -1;
-}
-
 static int find_hold_of(int uid)
 {
     for (int i = 0; i < g_nholds; i++)
@@ -64,8 +56,7 @@ static int find_booking(int id, int uid)
     return -1;
 }
 
-/* 1 nếu uid đã đặt một chỗ khác trùng khung giờ. */
-static int has_overlap_booking(int uid, int date, int h1, int h2)
+int has_overlap_booking(int uid, int date, int h1, int h2)
 {
     for (int i = 0; i < g_nbookings; i++) {
         booking_t *b = &g_bookings[i];

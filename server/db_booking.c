@@ -50,15 +50,6 @@ int db_load_seats(void)
     return 0;
 }
 
-/* Tìm vị trí ghế trong g_seats theo mã, -1 nếu không có. */
-static int seat_index(const char *id)
-{
-    for (int i = 0; i < g_nseats; i++)
-        if (strcmp(g_seats[i].id, id) == 0)
-            return i;
-    return -1;
-}
-
 int db_load_bookings(void)
 {
     const char *sql = "SELECT id, user_id, seat_id, date, start_hour, end_hour FROM bookings "
@@ -75,7 +66,7 @@ int db_load_bookings(void)
         booking_t *b = &g_bookings[g_nbookings];
         b->id = sqlite3_column_int(st, 0);
         b->uid = sqlite3_column_int(st, 1);
-        b->seat = seat_index((const char *)sqlite3_column_text(st, 2));
+        b->seat = find_seat((const char *)sqlite3_column_text(st, 2));
         b->date = parse_date((const char *)sqlite3_column_text(st, 3));
         b->h1 = sqlite3_column_int(st, 4);
         b->h2 = sqlite3_column_int(st, 5);
@@ -162,7 +153,7 @@ int db_my_bookings(int uid, int today, int hour, booking_t *out, int max)
         booking_t *b = &out[n];
         b->id = sqlite3_column_int(st, 0);
         b->uid = uid;
-        b->seat = seat_index((const char *)sqlite3_column_text(st, 1));
+        b->seat = find_seat((const char *)sqlite3_column_text(st, 1));
         b->date = parse_date((const char *)sqlite3_column_text(st, 2));
         b->h1 = sqlite3_column_int(st, 3);
         b->h2 = sqlite3_column_int(st, 4);
@@ -229,7 +220,7 @@ int db_history(int uid, int today, int hour, history_t *out, int max)
         booking_t *b = &out[n].b;
         b->id = sqlite3_column_int(st, 0);
         b->uid = uid;
-        b->seat = seat_index((const char *)sqlite3_column_text(st, 1));
+        b->seat = find_seat((const char *)sqlite3_column_text(st, 1));
         b->date = parse_date((const char *)sqlite3_column_text(st, 2));
         b->h1 = sqlite3_column_int(st, 3);
         b->h2 = sqlite3_column_int(st, 4);

@@ -1,6 +1,7 @@
 #include "timer.h"
 #include "booking.h"
 #include "types.h"
+#include "waitlist.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -15,6 +16,7 @@ static void *timer_thread(void *arg)
         sleep(1);
         pthread_mutex_lock(&g_lock);
         expire_holds(time(NULL));
+        expire_waits(time(NULL));
         pthread_mutex_unlock(&g_lock);
     }
     return NULL;

@@ -19,6 +19,9 @@ void release_holds_of(int uid);
  * Luồng hẹn giờ gọi mỗi giây, khi đang giữ g_lock. */
 void expire_holds(time_t now);
 
+/* 1 nếu uid đã đặt một chỗ khác trùng khung giờ. */
+int has_overlap_booking(int uid, int date, int h1, int h2);
+
 int cmd_hold(client_t *c, int argc, char *argv[]);
 int cmd_confirm(client_t *c, int argc, char *argv[]);
 int cmd_mybookings(client_t *c, int argc, char *argv[]);
