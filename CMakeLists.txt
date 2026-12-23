@@ -43,6 +43,9 @@ target_link_libraries(server PRIVATE server_core)
 add_library(client_core STATIC client/conn.c)
 target_include_directories(client_core PUBLIC client)
 
+add_executable(client client/main.c)
+target_link_libraries(client PRIVATE client_core)
+
 # --- Unity (third_party/unity, MIT) ---
 add_library(unity STATIC third_party/unity/unity.c)
 target_include_directories(unity PUBLIC third_party/unity)

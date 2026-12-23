@@ -17,7 +17,24 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Đo coverage:
+## Chạy
+
+Chạy từ thư mục gốc của project (server đọc `data/schema.sql` và tạo `data/library.db`):
+
+```sh
+./build/server            # cổng mặc định 5500
+./build/client            # mở ở terminal khác; hoặc ./build/client <ip> <cổng>
+```
+
+Gõ `help` trong client để xem các lệnh. Thử nhanh:
+
+```text
+REGISTER nguyenan 123456 Nguyễn Văn An
+LOGIN nguyenan 123456
+ZONES
+```
+
+## Đo coverage
 
 ```sh
 cmake -S . -B build-cov -DENABLE_COVERAGE=ON
