@@ -4,7 +4,6 @@
 #include "protocol.h"
 
 #include <arpa/inet.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,14 +26,19 @@ static void client_add(client_t *c)
 
 static void client_remove(client_t *c)
 {
-    client_t **p = &g_clients;
-    while (*p != NULL && *p != c)
-        p = &(*p)->next;
-    if (*p == c)
+    if (g_clients == c)
     {
-        *p = c->next;
-        g_nclients--;
+        g_clients = c->next;
     }
+    else
+    {
+        /* Tìm client đứng ngay trước c rồi nối qua c. */
+        client_t *prev = g_clients;
+        while (prev->next != c)
+            prev = prev->next;
+        prev->next = c->next;
+    }
+    g_nclients--;
 }
 
 client_t *net_find_user(int uid)
@@ -51,7 +55,7 @@ void net_send_watchers(char zone, int date, const char *line)
         for (int i = 0; i < c->nwatch; i++)
             if (c->watch[i].zone == zone && c->watch[i].date == date)
             {
-                send_line(c, "%s", line);
+                send_line(c, line);
                 break;
             }
 }
@@ -72,19 +76,12 @@ int send_all(client_t *c, const char *buf, int len)
     return 0;
 }
 
-int send_line(client_t *c, const char *fmt, ...)
+int send_line(client_t *c, const char *line)
 {
     char buf[PROTO_MAX_LINE];
-    va_list ap;
-    va_start(ap, fmt);
-    int len = vsnprintf(buf, sizeof(buf) - 2, fmt, ap);
-    va_end(ap);
-    if (len < 0)
-        return -1;
-    if (len > (int)sizeof(buf) - 3)
-        len = (int)sizeof(buf) - 3; /* dòng quá dài thì cắt bớt */
-    buf[len++] = '\r';
-    buf[len++] = '\n';
+    int len = snprintf(buf, sizeof(buf), "%s\r\n", line);
+    if (len >= PROTO_MAX_LINE)
+        return -1; /* dòng quá dài */
     return send_all(c, buf, len);
 }
 

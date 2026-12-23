@@ -23,13 +23,15 @@ static int cmd_quit(client_t *c, int argc, char *argv[])
     return 1;
 }
 
-static const struct {
+typedef struct {
     const char *name;
     handler_fn fn;
     int min_args, max_args;
     int need_login;
     int rest; /* 1 nếu tham số cuối được chứa dấu cách */
-} COMMANDS[] = {
+} command_t;
+
+static const command_t COMMANDS[] = {
     { "REGISTER",    cmd_register,    3, 3, 0, 1 },
     { "LOGIN",       cmd_login,       2, 2, 0, 0 },
     { "LOGOUT",      cmd_logout,      0, 0, 1, 0 },

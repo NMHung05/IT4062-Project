@@ -125,7 +125,7 @@ int cmd_login(client_t *c, int argc, char *argv[])
         c->logged_in = 1;
         c->uid = u.id;
         c->is_admin = u.is_admin;
-        send_line(c, "100 OK %s", u.is_admin ? "ADMIN" : "USER");
+        send_line(c, u.is_admin ? "100 OK ADMIN" : "100 OK USER");
     }
     return 0;
 }
@@ -150,10 +150,16 @@ int cmd_profile(client_t *c, int argc, char *argv[])
     (void)argc;
     (void)argv;
     profile_t p;
+    char line[128];
     if (db_get_profile(c->uid, &p) == 0)
-        send_line(c, "100 %s %d %s", p.username, p.nbookings, p.fullname);
+    {
+        snprintf(line, sizeof(line), "100 %s %d %s", p.username, p.nbookings, p.fullname);
+        send_line(c, line);
+    }
     else
+    {
         send_line(c, "999 UNKNOWN_ERROR");
+    }
     return 0;
 }
 

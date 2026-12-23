@@ -84,20 +84,25 @@ void release_holds_of(int uid)
 
 void expire_holds(time_t now)
 {
+    char line[64];
     int i = 0;
     while (i < g_nholds) {
         hold_t *h = &g_holds[i];
         client_t *c = net_find_user(h->uid);
         if (now >= h->expire) {
-            if (c != NULL)
-                send_line(c, "610 HOLD_EXPIRED H%d", h->id);
+            if (c != NULL) {
+                snprintf(line, sizeof(line), "610 HOLD_EXPIRED H%d", h->id);
+                send_line(c, line);
+            }
             free_hold(i); /* phần tử cuối được chép vào i, nên không tăng i */
             continue;
         }
         if (!h->warned && h->expire - now <= HOLD_WARN) {
             h->warned = 1;
-            if (c != NULL)
-                send_line(c, "611 HOLD_WARNING H%d %d", h->id, (int)(h->expire - now));
+            if (c != NULL) {
+                snprintf(line, sizeof(line), "611 HOLD_WARNING H%d %d", h->id, (int)(h->expire - now));
+                send_line(c, line);
+            }
         }
         i++;
     }
@@ -127,7 +132,9 @@ int cmd_hold(client_t *c, int argc, char *argv[])
         /* Kiểm tra và thêm lượt giữ trong cùng một lần giữ g_lock,
          * nên hai người không thể cùng giữ một chỗ. */
         int id = add_hold(c->uid, seat, date, h1, h2, 0);
-        send_line(c, "120 H%d %d", id, HOLD_SECONDS);
+        char line[64];
+        snprintf(line, sizeof(line), "120 H%d %d", id, HOLD_SECONDS);
+        send_line(c, line);
         notify_seat(seat, date, h1, h2, "HELD");
     }
     return 0;
@@ -159,7 +166,9 @@ int cmd_confirm(client_t *c, int argc, char *argv[])
     remove_wait_id(h.wait_id);
     booking_t b = { bid, h.uid, h.seat, h.date, h.h1, h.h2 };
     g_bookings[g_nbookings++] = b;
-    send_line(c, "121 B%d", bid);
+    char line[32];
+    snprintf(line, sizeof(line), "121 B%d", bid);
+    send_line(c, line);
     notify_seat(b.seat, b.date, b.h1, b.h2, "BOOKED");
     return 0;
 }

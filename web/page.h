@@ -23,9 +23,9 @@ void append_escaped(char **output, const char *str);
 /* Trang "/": form đăng nhập và form đăng ký, msg là thông báo (rỗng nếu không có). */
 void page_login(char **out, const char *msg);
 
-/* Trang "/seats". zones và seats là phản hồi của lệnh ZONES và SEATS,
+/* Trang "/seats". profile, zones, seats là phản hồi của lệnh PROFILE, ZONES, SEATS,
  * days là các ngày chọn được. seats rỗng thì chỉ hiện msg. */
-void page_seats(char **out, const char *fullname, const view_t *v, char days[][11],
+void page_seats(char **out, const char *profile, const view_t *v, char days[][11],
                 const char *zones, const char *seats, const char *msg);
 
 #endif /* PAGE_H */

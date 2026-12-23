@@ -35,9 +35,6 @@ int main(int argc, char *argv[])
     signal(SIGINT, on_stop);
     signal(SIGTERM, on_stop);
 
-    /* In log ngay, không chờ đầy bộ đệm stdout. */
-    setvbuf(stdout, NULL, _IOLBF, 0);
-
     if (db_open("data/library.db") == -1 || db_load_seats() == -1 || db_load_bookings() == -1 || timer_start() == -1)
         return 1;
 

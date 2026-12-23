@@ -24,8 +24,8 @@ void net_send_watchers(char zone, int date, const char *line);
 /* Gửi hết len byte. Phải gọi khi đang giữ g_lock. Trả về 0, hoặc -1 nếu lỗi. */
 int send_all(client_t *c, const char *buf, int len);
 
-/* Gửi một dòng (kiểu printf) tới client, tự thêm "\r\n".
+/* Gửi một dòng tới client, tự thêm "\r\n".
  * Phải gọi khi đang giữ g_lock. Trả về 0 nếu gửi hết, -1 nếu lỗi. */
-int send_line(client_t *c, const char *fmt, ...);
+int send_line(client_t *c, const char *line);
 
 #endif /* NET_H */

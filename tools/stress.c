@@ -255,9 +255,13 @@ static void *load_thread(void *arg)
 static double percentile(int percent)
 {
     long long need = (long long)g_total * percent / 100, sum = 0;
-    int i = 0;
-    while (i < NBUCKETS - 1 && (sum += g_hist[i]) < need)
-        i++;
+    int i;
+    for (i = 0; i < NBUCKETS - 1; i++)
+    {
+        sum += g_hist[i];
+        if (sum >= need)
+            break;
+    }
     return i / 100.0;
 }
 

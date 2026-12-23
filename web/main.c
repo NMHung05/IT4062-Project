@@ -136,8 +136,8 @@ static void default_view(view_t *v, char days[][11])
 
     strcpy(v->zone, "A");
     strcpy(v->date, days[day]);
-    snprintf(v->from, sizeof(v->from), "%02d", h1 % 100);
-    snprintf(v->to, sizeof(v->to), "%02d", h2 % 100);
+    snprintf(v->from, sizeof(v->from), "%02d", h1);
+    snprintf(v->to, sizeof(v->to), "%02d", h2);
 }
 
 /* query là phần sau dấu ? của URL, NULL nếu không có. */
@@ -149,10 +149,6 @@ static void handle_seats(const char *cookie, const char *query, char **out)
         redirect(out, "/", NULL); /* chưa đăng nhập hoặc phiên đã hết */
         return;
     }
-    /* 100 <user> <số lượt đặt> <họ tên> */
-    int pos = 0;
-    sscanf(profile, "100 %*s %*d %n", &pos);
-
     view_t v, q;
     default_view(&v, days);
     if (query != NULL && param_value(query, "zone", q.zone, sizeof(q.zone)) > 0 && param_value(query, "date", q.date, sizeof(q.date)) > 0 && param_value(query, "from", q.from, sizeof(q.from)) > 0 && param_value(query, "to", q.to, sizeof(q.to)) > 0)
@@ -166,7 +162,7 @@ static void handle_seats(const char *cookie, const char *query, char **out)
         return;
     }
     start_page(out);
-    page_seats(out, profile + pos, &v, days, zones,
+    page_seats(out, profile, &v, days, zones,
                code == 111 ? seats : "", code == 111 ? "" : message_of(code));
 }
 

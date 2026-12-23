@@ -103,16 +103,30 @@ static void add_hours(char **out, int first, int last, const char *current)
     }
 }
 
+/* Bỏ qua n từ đầu dòng rồi chép phần còn lại của dòng (có thể chứa dấu cách) vào out. */
+static void rest_of_line(const char *line, int n, char *out, int size)
+{
+    int len = 0;
+    while (n > 0 && *line != '\0' && *line != '\n') {
+        if (*line == ' ')
+            n--;
+        line++;
+    }
+    while (*line != '\0' && *line != '\n' && len < size - 1)
+        out[len++] = *line++;
+    out[len] = '\0';
+}
+
 /* Form chọn khu, ngày, giờ. */
 static void add_view_form(char **out, const view_t *v, char days[][11], const char *zones)
 {
-    char id[2], label[300];
+    char id[2], desc[256], label[300];
     append(out, "<form action=\"/seats\">Khu <select name=\"zone\">");
     /* Sau dòng đầu "110 <n>", mỗi dòng là <khu> <số chỗ> <mô tả> */
     const char *line = strchr(zones, '\n');
     while (line != NULL) {
-        char desc[256] = "";
-        if (sscanf(line + 1, "%1s %*d %255[^\n]", id, desc) >= 1) {
+        if (sscanf(line + 1, "%1s", id) == 1) {
+            rest_of_line(line + 1, 2, desc, sizeof(desc));
             snprintf(label, sizeof(label), "%s - %s", id, desc);
             add_option(out, id, label, strcmp(id, v->zone) == 0);
         }
@@ -152,9 +166,13 @@ static void add_seat_grid(char **out, const char *seats)
     append(out, "</div>");
 }
 
-void page_seats(char **out, const char *fullname, const view_t *v, char days[][11],
+void page_seats(char **out, const char *profile, const view_t *v, char days[][11],
                 const char *zones, const char *seats, const char *msg)
 {
+    /* 100 <user> <số lượt đặt> <họ tên> */
+    char fullname[128];
+    rest_of_line(profile, 3, fullname, sizeof(fullname));
+
     page_begin(out);
     append(out, "<form method=\"POST\" action=\"/logout\">Xin chào, <b>");
     append_escaped(out, fullname);

@@ -87,8 +87,10 @@ void seat_freed(int seat, int date, int h1, int h2)
         if (w->date != date || w->h1 >= h2 || h1 >= w->h2 || !can_serve(w, seat))
             continue;
         int id = add_hold(w->uid, seat, date, w->h1, w->h2, w->id);
-        send_line(net_find_user(w->uid), "620 WAIT_READY W%d H%d %s %s %02d-%02d %d",
-                  w->id, id, g_seats[seat].id, d, w->h1, w->h2, HOLD_SECONDS);
+        char line[128];
+        snprintf(line, sizeof(line), "620 WAIT_READY W%d H%d %s %s %02d-%02d %d",
+                 w->id, id, g_seats[seat].id, d, w->h1, w->h2, HOLD_SECONDS);
+        send_line(net_find_user(w->uid), line);
         served[n++] = *w;
     }
 
@@ -142,7 +144,9 @@ int cmd_wait(client_t *c, int argc, char *argv[])
     else {
         wait_t w = { g_next_wait_id++, c->uid, seat, zone, date, h1, h2 };
         g_waits[g_nwaits++] = w;
-        send_line(c, "140 W%d %d", w.id, wait_position(g_nwaits - 1));
+        char line[64];
+        snprintf(line, sizeof(line), "140 W%d %d", w.id, wait_position(g_nwaits - 1));
+        send_line(c, line);
     }
     return 0;
 }
