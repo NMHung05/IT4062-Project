@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 #define DEFAULT_WEB_PORT 8080
@@ -65,6 +66,10 @@ static const char *message_of(int code)
         return "Tài khoản đang đăng nhập ở nơi khác.";
     case 214:
         return "Tài khoản đã bị khóa.";
+    case 300:
+        return "Không có khu hoặc chỗ này.";
+    case 305:
+        return "Khung giờ không hợp lệ: thư viện mở cửa 7-21 giờ, mỗi lần tối đa 4 giờ, trong 7 ngày tới.";
     case 500:
         return "Hệ thống đang quá tải, hãy thử lại sau.";
     default:
@@ -75,8 +80,7 @@ static const char *message_of(int code)
 /* Có dấu cách thì server sẽ hiểu sai tham số nên từ chối luôn. */
 static int read_account(const char *req, char *user, char *pass, int size)
 {
-    return form_value(req, "user", user, size) > 0 && strchr(user, ' ') == NULL
-        && form_value(req, "pass", pass, size) > 0 && strchr(pass, ' ') == NULL;
+    return form_value(req, "user", user, size) > 0 && strchr(user, ' ') == NULL && form_value(req, "pass", pass, size) > 0 && strchr(pass, ' ') == NULL;
 }
 
 static void handle_login(const char *req, char **out)
@@ -108,19 +112,62 @@ static void handle_register(const char *req, char **out)
     page_login(out, code == 100 ? "Đăng ký thành công, mời đăng nhập." : message_of(code));
 }
 
-static void handle_seats(const char *cookie, char **out)
+/* Lấy 7 ngày chọn được và khung giờ mặc định là 2 giờ sắp tới. */
+static void default_view(view_t *v, char days[][11])
 {
-    char reply[1024];
-    if (session_request(cookie, "PROFILE", reply, sizeof(reply)) != 100)
+    /* localtime() dùng biến chung nên mỗi lúc chỉ một luồng được gọi */
+    static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&mutex);
+    time_t now = time(NULL);
+    int h1 = localtime(&now)->tm_hour + 1;
+    for (int i = 0; i < DAYS_AHEAD; i++)
+        format_date(date_after(now, i), days[i]);
+    pthread_mutex_unlock(&mutex);
+
+    int day = 0;
+    if (h1 >= CLOSE_HOUR)
+    {
+        day = 1;
+        h1 = OPEN_HOUR;
+    }
+    if (h1 < OPEN_HOUR)
+        h1 = OPEN_HOUR;
+    int h2 = (h1 + 2 > CLOSE_HOUR) ? CLOSE_HOUR : h1 + 2;
+
+    strcpy(v->zone, "A");
+    strcpy(v->date, days[day]);
+    snprintf(v->from, sizeof(v->from), "%02d", h1 % 100);
+    snprintf(v->to, sizeof(v->to), "%02d", h2 % 100);
+}
+
+/* query là phần sau dấu ? của URL, NULL nếu không có. */
+static void handle_seats(const char *cookie, const char *query, char **out)
+{
+    char profile[1024], zones[4096], seats[4096], cmd[64], days[DAYS_AHEAD][11];
+    if (session_request(cookie, "PROFILE", profile, sizeof(profile)) != 100 || session_request(cookie, "ZONES", zones, sizeof(zones)) != 110)
     {
         redirect(out, "/", NULL); /* chưa đăng nhập hoặc phiên đã hết */
         return;
     }
     /* 100 <user> <số lượt đặt> <họ tên> */
     int pos = 0;
-    sscanf(reply, "100 %*s %*d %n", &pos);
+    sscanf(profile, "100 %*s %*d %n", &pos);
+
+    view_t v, q;
+    default_view(&v, days);
+    if (query != NULL && param_value(query, "zone", q.zone, sizeof(q.zone)) > 0 && param_value(query, "date", q.date, sizeof(q.date)) > 0 && param_value(query, "from", q.from, sizeof(q.from)) > 0 && param_value(query, "to", q.to, sizeof(q.to)) > 0)
+        v = q;
+
+    snprintf(cmd, sizeof(cmd), "SEATS %s %s %s-%s", v.zone, v.date, v.from, v.to);
+    int code = session_request(cookie, cmd, seats, sizeof(seats));
+    if (code == 0)
+    {
+        redirect(out, "/", NULL);
+        return;
+    }
     start_page(out);
-    page_seats(out, reply + pos);
+    page_seats(out, profile + pos, &v, days, zones,
+               code == 111 ? seats : "", code == 111 ? "" : message_of(code));
 }
 
 /* Xử lý một request và ghi toàn bộ phản hồi HTTP vào *out. */
@@ -131,6 +178,9 @@ static void handle_request(const char *req, char **out)
         return;
     printf("%s %s\n", method, url);
     get_cookie(req, cookie, sizeof(cookie));
+    char *query = strchr(url, '?');
+    if (query != NULL)
+        *query++ = '\0'; /* tách /seats?zone=A thành /seats và zone=A */
     snprintf(route, sizeof(route), "%s %s", method, url);
 
     if (strcmp(route, "GET /") == 0)
@@ -148,7 +198,7 @@ static void handle_request(const char *req, char **out)
     }
     else if (strcmp(route, "GET /seats") == 0)
     {
-        handle_seats(cookie, out);
+        handle_seats(cookie, query, out);
     }
     else if (strcmp(route, "POST /login") == 0)
     {

@@ -47,7 +47,8 @@ add_executable(client client/main.c)
 target_link_libraries(client PRIVATE client_core)
 
 # --- Web ---
-add_executable(web web/main.c web/http.c web/session.c web/page.c)
+add_executable(web web/main.c web/http.c web/session.c web/page.c server/timeslot.c)
+target_include_directories(web PRIVATE server)
 target_link_libraries(web PRIVATE Threads::Threads)
 
 # --- Công cụ thử tranh chấp và chịu tải ---

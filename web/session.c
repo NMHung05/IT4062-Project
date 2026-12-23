@@ -5,12 +5,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
 
 #define MAX_SESSIONS 90
 #define SESSION_IDLE 600
+#define REPLY_TIMEOUT 5 /* giây */
 
 typedef struct
 {
@@ -47,12 +49,24 @@ static int server_connect(void)
     return sock;
 }
 
+/* Đọc một ký tự, chờ tối đa REPLY_TIMEOUT giây để web không treo theo server. */
+static int read_char(int sock, char *ch)
+{
+    fd_set fdread;
+    FD_ZERO(&fdread);
+    FD_SET(sock, &fdread);
+    struct timeval tv = {REPLY_TIMEOUT, 0};
+    if (select(sock + 1, &fdread, NULL, NULL, &tv) <= 0)
+        return -1;
+    return recv(sock, ch, 1, 0) == 1 ? 0 : -1;
+}
+
 /* Đọc từng ký tự đến hết dòng, nên không đọc lấn sang dòng sau. */
 static int read_line(int sock, char *line, int size)
 {
     int len = 0;
     char ch;
-    while (recv(sock, &ch, 1, 0) == 1)
+    while (read_char(sock, &ch) == 0)
     {
         if (ch == '\n')
         {
@@ -98,11 +112,16 @@ static int server_request(int sock, const char *cmd, char *reply, int size)
 
 static void remove_session(int i)
 {
-    /* LOGOUT để server trả chỗ đang giữ ngay, không chờ phát hiện mất kết nối. */
-    char reply[64];
-    server_request(g_sessions[i].sock, "LOGOUT", reply, sizeof(reply));
     close(g_sessions[i].sock);
     g_sessions[i] = g_sessions[--g_nsessions];
+}
+
+/* Gửi LOGOUT để server trả chỗ đang giữ ngay, không chờ phát hiện mất kết nối. */
+static void logout_session(int i)
+{
+    char reply[64];
+    server_request(g_sessions[i].sock, "LOGOUT", reply, sizeof(reply));
+    remove_session(i);
 }
 
 static int find_session(const char *cookie)
@@ -120,7 +139,7 @@ static void remove_idle_sessions(void)
     while (i < g_nsessions)
     {
         if (now - g_sessions[i].last > SESSION_IDLE)
-            remove_session(i);
+            logout_session(i);
         else
             i++;
     }
@@ -169,7 +188,7 @@ int session_login(const char *user, const char *pass, char *cookie)
         for (int i = 0; i < g_nsessions; i++)
             if (strcmp(g_sessions[i].user, user) == 0)
             {
-                remove_session(i);
+                logout_session(i);
                 code = server_request(sock, cmd, reply, sizeof(reply));
                 break;
             }
@@ -213,6 +232,6 @@ void session_logout(const char *cookie)
     pthread_mutex_lock(&g_mutex);
     int i = find_session(cookie);
     if (i != -1)
-        remove_session(i);
+        logout_session(i);
     pthread_mutex_unlock(&g_mutex);
 }

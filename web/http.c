@@ -75,15 +75,11 @@ static int hex_digit(char c)
     return -1;
 }
 
-int form_value(const char *req, const char *name, char *out, int size)
+int param_value(const char *params, const char *name, char *out, int size)
 {
-    const char *p = strstr(req, "\r\n\r\n");
+    const char *p = params;
     int name_len = strlen(name), len = 0;
-    if (p == NULL)
-        return -1;
 
-    /* Body dạng user=an&pass=123456 */
-    p += 4;
     while (strncmp(p, name, name_len) != 0 || p[name_len] != '=') {
         p = strchr(p, '&');
         if (p == NULL)
@@ -110,4 +106,12 @@ int form_value(const char *req, const char *name, char *out, int size)
     }
     out[len] = '\0';
     return len;
+}
+
+int form_value(const char *req, const char *name, char *out, int size)
+{
+    const char *body = strstr(req, "\r\n\r\n");
+    if (body == NULL)
+        return -1;
+    return param_value(body + 4, name, out, size);
 }
