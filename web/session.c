@@ -1,0 +1,218 @@
+#include "session.h"
+
+#include <arpa/inet.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+
+#define MAX_SESSIONS 90
+#define SESSION_IDLE 600
+
+typedef struct
+{
+    char cookie[COOKIE_LEN];
+    char user[32];
+    int sock;
+    time_t last; /* lần dùng gần nhất */
+} session_t;
+
+static struct sockaddr_in g_addr;
+static session_t g_sessions[MAX_SESSIONS];
+static int g_nsessions = 0;
+static pthread_mutex_t g_mutex = PTHREAD_MUTEX_INITIALIZER; /* bảo vệ g_sessions */
+
+/* ---- Nói chuyện với server đặt chỗ ---- */
+
+void session_init(const char *ip, int port)
+{
+    memset(&g_addr, 0, sizeof(g_addr));
+    g_addr.sin_family = AF_INET;
+    g_addr.sin_addr.s_addr = inet_addr(ip);
+    g_addr.sin_port = htons(port);
+}
+
+static int server_connect(void)
+{
+    int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (sock != -1 && connect(sock, (struct sockaddr *)&g_addr, sizeof(g_addr)) == -1)
+    {
+        perror("connect() failed");
+        close(sock);
+        return -1;
+    }
+    return sock;
+}
+
+/* Đọc từng ký tự đến hết dòng, nên không đọc lấn sang dòng sau. */
+static int read_line(int sock, char *line, int size)
+{
+    int len = 0;
+    char ch;
+    while (recv(sock, &ch, 1, 0) == 1)
+    {
+        if (ch == '\n')
+        {
+            line[len] = '\0';
+            return len;
+        }
+        if (ch != '\r' && len < size - 1)
+            line[len++] = ch;
+    }
+    return -1;
+}
+
+/* Gửi một lệnh và đọc trọn phản hồi. Trả về mã phản hồi, 0 nếu mất kết nối. */
+static int server_request(int sock, const char *cmd, char *reply, int size)
+{
+    char line[1024];
+    int len = strlen(cmd);
+    if (send(sock, cmd, len, 0) != len || send(sock, "\r\n", 2, 0) != 2)
+        return 0;
+
+    do
+    {
+        if (read_line(sock, line, sizeof(line)) == -1)
+            return 0;
+    } while (line[0] == '6'); /* bỏ qua sự kiện 6xx */
+    snprintf(reply, size, "%s", line);
+
+    int code = atoi(line);
+    if (code == 110 || code == 111 || code == 112 || code == 130 || code == 131 || code == 141)
+    {
+        for (int n = atoi(line + 4); n > 0; n--)
+        {
+            if (read_line(sock, line, sizeof(line)) == -1)
+                return 0;
+            int used = strlen(reply);
+            snprintf(reply + used, size - used, "\n%s", line);
+        }
+    }
+    return code;
+}
+
+/* ---- Phiên (các hàm static gọi khi đang giữ g_mutex) ---- */
+
+static void remove_session(int i)
+{
+    /* LOGOUT để server trả chỗ đang giữ ngay, không chờ phát hiện mất kết nối. */
+    char reply[64];
+    server_request(g_sessions[i].sock, "LOGOUT", reply, sizeof(reply));
+    close(g_sessions[i].sock);
+    g_sessions[i] = g_sessions[--g_nsessions];
+}
+
+static int find_session(const char *cookie)
+{
+    for (int i = 0; i < g_nsessions; i++)
+        if (strcmp(g_sessions[i].cookie, cookie) == 0)
+            return i;
+    return -1;
+}
+
+static void remove_idle_sessions(void)
+{
+    time_t now = time(NULL);
+    int i = 0;
+    while (i < g_nsessions)
+    {
+        if (now - g_sessions[i].last > SESSION_IDLE)
+            remove_session(i);
+        else
+            i++;
+    }
+}
+
+/* Cookie phải không đoán được, nên lấy từ /dev/urandom thay vì rand(). */
+static int make_cookie(char *cookie)
+{
+    unsigned char r[(COOKIE_LEN - 1) / 2];
+    FILE *f = fopen("/dev/urandom", "rb");
+    if (f == NULL)
+        return -1;
+    int n = fread(r, 1, sizeof(r), f);
+    fclose(f);
+    for (int i = 0; i < n; i++)
+        sprintf(cookie + 2 * i, "%02x", r[i]);
+    return n == sizeof(r) ? 0 : -1;
+}
+
+int session_register(const char *user, const char *pass, const char *name)
+{
+    char cmd[512], reply[64];
+    int sock = server_connect();
+    if (sock == -1)
+        return 0;
+    snprintf(cmd, sizeof(cmd), "REGISTER %s %s %s", user, pass, name);
+    int code = server_request(sock, cmd, reply, sizeof(reply));
+    close(sock);
+    return code;
+}
+
+int session_login(const char *user, const char *pass, char *cookie)
+{
+    char cmd[256], reply[64];
+    int sock = server_connect();
+    if (sock == -1)
+        return 0;
+    snprintf(cmd, sizeof(cmd), "LOGIN %s %s", user, pass);
+    int code = server_request(sock, cmd, reply, sizeof(reply));
+
+    pthread_mutex_lock(&g_mutex);
+    remove_idle_sessions();
+    if (code == 213)
+    {
+        /* Đúng mật khẩu nhưng còn phiên web cũ: thoát phiên cũ rồi đăng nhập lại. */
+        for (int i = 0; i < g_nsessions; i++)
+            if (strcmp(g_sessions[i].user, user) == 0)
+            {
+                remove_session(i);
+                code = server_request(sock, cmd, reply, sizeof(reply));
+                break;
+            }
+    }
+    if (code == 100 && (g_nsessions == MAX_SESSIONS || make_cookie(cookie) == -1))
+        code = 500;
+    if (code == 100)
+    {
+        session_t *s = &g_sessions[g_nsessions++];
+        strcpy(s->cookie, cookie);
+        snprintf(s->user, sizeof(s->user), "%s", user);
+        s->sock = sock;
+        s->last = time(NULL);
+    }
+    pthread_mutex_unlock(&g_mutex);
+
+    if (code != 100)
+        close(sock);
+    return code;
+}
+
+int session_request(const char *cookie, const char *cmd, char *reply, int size)
+{
+    int code = 0;
+    pthread_mutex_lock(&g_mutex);
+    remove_idle_sessions();
+    int i = find_session(cookie);
+    if (i != -1)
+    {
+        g_sessions[i].last = time(NULL);
+        code = server_request(g_sessions[i].sock, cmd, reply, size);
+        if (code == 0)
+            remove_session(i); /* server đã tắt hoặc ngắt kết nối */
+    }
+    pthread_mutex_unlock(&g_mutex);
+    return code;
+}
+
+void session_logout(const char *cookie)
+{
+    pthread_mutex_lock(&g_mutex);
+    int i = find_session(cookie);
+    if (i != -1)
+        remove_session(i);
+    pthread_mutex_unlock(&g_mutex);
+}
