@@ -46,6 +46,14 @@ target_include_directories(client_core PUBLIC client)
 add_executable(client client/main.c)
 target_link_libraries(client PRIVATE client_core)
 
+# --- Web ---
+add_executable(web web/main.c web/page.c)
+target_link_libraries(web PRIVATE Threads::Threads)
+
+# --- Công cụ thử tranh chấp và chịu tải ---
+add_executable(stress tools/stress.c)
+target_link_libraries(stress PRIVATE Threads::Threads)
+
 # --- Unity (third_party/unity, MIT) ---
 add_library(unity STATIC third_party/unity/unity.c)
 target_include_directories(unity PUBLIC third_party/unity)
@@ -68,3 +76,10 @@ add_unit_test(test_booking)
 add_unit_test(test_watch)
 add_unit_test(test_waitlist)
 add_unit_test(test_conn)
+
+# --- Integration test: chạy server thật trong thư mục build, với DB riêng ---
+file(COPY data/schema.sql data/seed.sql DESTINATION ${CMAKE_BINARY_DIR}/itest/data)
+add_executable(test_server tests/integration/test_server.c)
+target_link_libraries(test_server PRIVATE unity)
+add_dependencies(test_server server)
+add_test(NAME test_server COMMAND test_server ${CMAKE_BINARY_DIR})

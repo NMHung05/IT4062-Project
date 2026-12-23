@@ -6,7 +6,7 @@ Project môn Thực hành Lập trình mạng (IT4062). Server C đa luồng (pt
 ## Cài đặt (Ubuntu 22.04/24.04 hoặc WSL2)
 
 ```sh
-sudo apt install build-essential cmake lcov libsqlite3-dev libssl-dev netcat-openbsd valgrind sqlite3
+sudo apt install build-essential cmake lcov libsqlite3-dev libssl-dev netcat-openbsd sqlite3
 ```
 
 ## Build và chạy test
@@ -34,12 +34,24 @@ LOGIN nguyenan 123456
 ZONES
 ```
 
+## Thử tranh chấp và chịu tải
+
+Bật server ở một terminal, rồi chạy ở terminal khác (công cụ tự tạo tài khoản `u001`…`u100`):
+
+```sh
+./build/stress race       # 50 người cùng giữ một ghế, 100 vòng: mỗi vòng chỉ 1 người được
+./build/stress load       # 100 kết nối gửi lệnh liên tục trong 60 giây
+```
+
 ## Đo coverage
 
 ```sh
 cmake -S . -B build-cov -DENABLE_COVERAGE=ON
 cmake --build build-cov
 ctest --test-dir build-cov
-lcov --capture --directory build-cov --output-file coverage.info
+lcov --capture --directory build-cov --output-file all.info
+lcov --extract all.info "$PWD/server/*" "$PWD/client/conn.c" --output-file coverage.info
 genhtml coverage.info --output-directory coverage
 ```
+
+Mở `coverage/index.html` để xem báo cáo.
