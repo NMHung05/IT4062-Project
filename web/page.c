@@ -35,17 +35,20 @@ void append_escaped(char **output, const char *str)
     }
 }
 
-/* Phần đầu và cuối chung của mọi trang. */
-static void page_begin(char **out)
+/* Phần đầu của mọi trang. refresh khác 0 thì trang tự tải lại mỗi 5 giây. */
+static void page_begin(char **out, int refresh)
 {
-    append(out, "<!DOCTYPE html><html lang=\"vi\"><head><meta charset=\"utf-8\">"
-                "<meta name=\"viewport\" content=\"width=device-width\">"
+    append(out, "<!DOCTYPE html><html lang=\"vi\"><head><meta charset=\"utf-8\">");
+    if (refresh)
+        append(out, "<meta http-equiv=\"refresh\" content=\"5\">");
+    append(out, "<meta name=\"viewport\" content=\"width=device-width\">"
                 "<title>Đặt chỗ thư viện</title><style>"
                 "body{font-family:sans-serif;max-width:800px;margin:20px auto;padding:0 10px}"
                 "form{margin:10px 0}input{display:block;margin:6px 0;padding:6px}"
                 ".msg{background:#ffeeba;padding:8px}"
                 ".grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}"
-                ".grid div{padding:10px 4px;text-align:center;border-radius:4px}"
+                ".grid div,.grid button{padding:10px 4px;text-align:center;border-radius:4px;border:0;font:inherit}"
+                ".grid button{cursor:pointer}.hold{border:2px solid #e0a800;padding:10px}.hold form{display:inline}"
                 ".FREE{background:#b7e4c7}.HELD{background:#ffe08a}"
                 ".BOOKED{background:#f5b5b5}.LOCKED{background:#ccc}"
                 "</style></head><body><h1>Đặt chỗ thư viện</h1>");
@@ -67,7 +70,7 @@ static void page_message(char **out, const char *msg)
 
 void page_login(char **out, const char *msg)
 {
-    page_begin(out);
+    page_begin(out, 0);
     page_message(out, msg);
     append(out, "<h2>Đăng nhập</h2>"
                 "<form method=\"POST\" action=\"/login\">"
@@ -142,10 +145,25 @@ static void add_view_form(char **out, const view_t *v, char days[][11], const ch
     append(out, "</select> <button>Xem</button></form>");
 }
 
-/* Lưới chỗ, mỗi ô tô màu theo trạng thái. */
-static void add_seat_grid(char **out, const char *seats)
+static void add_hidden(char **out, const char *name, const char *value)
+{
+    append(out, "<input type=\"hidden\" name=\"");
+    append(out, name);
+    append(out, "\" value=\"");
+    append_escaped(out, value);
+    append(out, "\">");
+}
+
+/* Lưới chỗ, mỗi ô tô màu theo trạng thái. Cả lưới là một form, ô trống là nút
+ * gửi seat=<chỗ>. Đang giữ một chỗ thì không bấm được ô khác. */
+static void add_seat_grid(char **out, const view_t *v, const char *seats, int can_hold)
 {
     char id[8], state[16], cell[128];
+    append(out, "<form method=\"POST\" action=\"/hold\">");
+    add_hidden(out, "zone", v->zone);
+    add_hidden(out, "date", v->date);
+    add_hidden(out, "from", v->from);
+    add_hidden(out, "to", v->to);
     append(out, "<div class=\"grid\">");
     /* Sau dòng đầu "111 <n>", mỗi dòng là <chỗ> <trạng thái> */
     const char *line = strchr(seats, '\n');
@@ -158,28 +176,48 @@ static void add_seat_grid(char **out, const char *seats)
                 label = "Đã đặt";
             else if (strcmp(state, "LOCKED") == 0)
                 label = "Khóa";
-            snprintf(cell, sizeof(cell), "<div class=\"%s\"><b>%s</b><br>%s</div>", state, id, label);
+            if (can_hold && strcmp(state, "FREE") == 0)
+                snprintf(cell, sizeof(cell), "<button class=\"FREE\" name=\"seat\" value=\"%s\"><b>%s</b><br>%s</button>",
+                         id, id, label);
+            else
+                snprintf(cell, sizeof(cell), "<div class=\"%s\"><b>%s</b><br>%s</div>", state, id, label);
             append(out, cell);
         }
         line = strchr(line + 1, '\n');
     }
-    append(out, "</div>");
+    append(out, "</div></form>");
+}
+
+/* Khung báo chỗ đang giữ, có nút Xác nhận và Bỏ giữ. */
+static void add_hold_box(char **out, const web_hold_t *hold)
+{
+    char text[256];
+    int left = hold->expire - time(NULL);
+    snprintf(text, sizeof(text), "Bạn đang giữ chỗ %s, ngày %s, %s-%s giờ. Còn %d giây để xác nhận. ",
+             hold->seat, hold->view.date, hold->view.from, hold->view.to, left > 0 ? left : 0);
+    append(out, "<div class=\"hold\">");
+    append_escaped(out, text);
+    append(out, "<form method=\"POST\" action=\"/confirm\"><button>Xác nhận</button></form> "
+                "<form method=\"POST\" action=\"/release\"><button>Bỏ giữ</button></form></div>");
 }
 
 void page_seats(char **out, const char *profile, const view_t *v, char days[][11],
-                const char *zones, const char *seats, const char *msg)
+                const char *zones, const char *seats, const web_hold_t *hold, const char *msg)
 {
     /* 100 <user> <số lượt đặt> <họ tên> */
     char fullname[128];
     rest_of_line(profile, 3, fullname, sizeof(fullname));
 
-    page_begin(out);
+    int holding = hold->id[0] != '\0';
+    page_begin(out, holding); /* đang giữ chỗ thì tự tải lại để đếm ngược */
     append(out, "<form method=\"POST\" action=\"/logout\">Xin chào, <b>");
     append_escaped(out, fullname);
     append(out, "</b> <button>Đăng xuất</button></form>");
     add_view_form(out, v, days, zones);
     page_message(out, msg);
+    if (holding)
+        add_hold_box(out, hold);
     if (seats[0] != '\0')
-        add_seat_grid(out, seats);
+        add_seat_grid(out, v, seats, !holding);
     page_end(out);
 }

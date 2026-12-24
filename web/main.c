@@ -55,6 +55,10 @@ static const char *message_of(int code)
     {
     case 0:
         return "Không kết nối được tới server đặt chỗ.";
+    case 100:
+        return "Đã bỏ giữ chỗ.";
+    case 121:
+        return "Đặt chỗ thành công.";
     case 210:
         return "Tên đăng nhập đã có người dùng.";
     case 211:
@@ -68,8 +72,17 @@ static const char *message_of(int code)
         return "Tài khoản đã bị khóa.";
     case 300:
         return "Không có khu hoặc chỗ này.";
+    case 301:
+        return "Chỗ này vừa có người khác giữ hoặc đặt.";
+    case 302:
+        return "Bạn không còn giữ chỗ nào (đã hết hạn hoặc đã xử lý xong).";
     case 305:
-        return "Khung giờ không hợp lệ: thư viện mở cửa 7-21 giờ, mỗi lần tối đa 4 giờ, trong 7 ngày tới.";
+        return "Khung giờ không hợp lệ: thư viện mở cửa 7-21 giờ, mỗi lần tối đa 4 giờ, trong 7 ngày tới. "
+               "Chỉ giữ được khung giờ chưa bắt đầu.";
+    case 306:
+        return "Bạn đang giữ một chỗ khác.";
+    case 307:
+        return "Bạn đã đặt chỗ khác trùng khung giờ này.";
     case 500:
         return "Hệ thống đang quá tải, hãy thử lại sau.";
     default:
@@ -140,18 +153,36 @@ static void default_view(view_t *v, char days[][11])
     snprintf(v->to, sizeof(v->to), "%02d", h2);
 }
 
-/* query là phần sau dấu ? của URL, NULL nếu không có. */
+/* Lấy khu, ngày, giờ từ URL hoặc form. Trả về 0 nếu thiếu. */
+static int read_view(const char *params, view_t *v)
+{
+    return param_value(params, "zone", v->zone, sizeof(v->zone)) > 0
+        && param_value(params, "date", v->date, sizeof(v->date)) > 0
+        && param_value(params, "from", v->from, sizeof(v->from)) > 0
+        && param_value(params, "to", v->to, sizeof(v->to)) > 0;
+}
+
+/* Quay lại trang chỗ, code là kết quả vừa thực hiện (0 nếu không cần báo gì). */
+static void redirect_seats(char **out, const view_t *v, int code)
+{
+    char url[128];
+    snprintf(url, sizeof(url), "/seats?zone=%s&date=%s&from=%s&to=%s&code=%d", v->zone, v->date, v->from, v->to, code);
+    redirect(out, url, NULL);
+}
+
+/* query là phần sau dấu ? của URL, rỗng nếu không có. */
 static void handle_seats(const char *cookie, const char *query, char **out)
 {
-    char profile[1024], zones[4096], seats[4096], cmd[64], days[DAYS_AHEAD][11];
-    if (session_request(cookie, "PROFILE", profile, sizeof(profile)) != 100 || session_request(cookie, "ZONES", zones, sizeof(zones)) != 110)
+    char profile[1024], zones[4096], seats[4096], cmd[64], num[8], days[DAYS_AHEAD][11];
+    if (session_request(cookie, "PROFILE", profile, sizeof(profile)) != 100
+        || session_request(cookie, "ZONES", zones, sizeof(zones)) != 110)
     {
         redirect(out, "/", NULL); /* chưa đăng nhập hoặc phiên đã hết */
         return;
     }
     view_t v, q;
     default_view(&v, days);
-    if (query != NULL && param_value(query, "zone", q.zone, sizeof(q.zone)) > 0 && param_value(query, "date", q.date, sizeof(q.date)) > 0 && param_value(query, "from", q.from, sizeof(q.from)) > 0 && param_value(query, "to", q.to, sizeof(q.to)) > 0)
+    if (read_view(query, &q))
         v = q;
 
     snprintf(cmd, sizeof(cmd), "SEATS %s %s %s-%s", v.zone, v.date, v.from, v.to);
@@ -161,9 +192,77 @@ static void handle_seats(const char *cookie, const char *query, char **out)
         redirect(out, "/", NULL);
         return;
     }
+
+    const char *msg = "";
+    web_hold_t hold;
+    int expired = session_get_hold(cookie, &hold) == -1;
+    if (code != 111)
+    {
+        msg = message_of(code);
+        seats[0] = '\0';
+    }
+    else if (expired)
+    {
+        msg = message_of(302);
+    }
+    else if (param_value(query, "code", num, sizeof(num)) > 0 && atoi(num) != 0)
+    {
+        msg = message_of(atoi(num));
+    }
     start_page(out);
-    page_seats(out, profile, &v, days, zones,
-               code == 111 ? seats : "", code == 111 ? "" : message_of(code));
+    page_seats(out, profile, &v, days, zones, seats, &hold, msg);
+}
+
+static void handle_hold(const char *cookie, const char *req, char **out)
+{
+    char seat[8], cmd[64], reply[1024];
+    web_hold_t hold;
+    if (!read_view(strstr(req, "\r\n\r\n") + 4, &hold.view) || form_value(req, "seat", seat, sizeof(seat)) <= 0)
+    {
+        redirect(out, "/seats", NULL);
+        return;
+    }
+    snprintf(cmd, sizeof(cmd), "HOLD %s %s %s-%s", seat, hold.view.date, hold.view.from, hold.view.to);
+    int code = session_request(cookie, cmd, reply, sizeof(reply));
+    if (code == 0)
+    {
+        redirect(out, "/", NULL);
+        return;
+    }
+    int seconds;
+    if (code == 120 && sscanf(reply, "120 %15s %d", hold.id, &seconds) == 2)
+    {
+        strcpy(hold.seat, seat);
+        hold.expire = time(NULL) + seconds;
+        session_set_hold(cookie, &hold);
+        code = 0; /* khung đang giữ chỗ đã nói rõ, không cần thông báo */
+    }
+    redirect_seats(out, &hold.view, code);
+}
+
+/* Gửi CONFIRM hoặc RELEASE cho chỗ đang giữ. */
+static void handle_finish(const char *cookie, const char *name, char **out)
+{
+    char cmd[64], reply[1024];
+    web_hold_t hold;
+    if (session_get_hold(cookie, &hold) != 1)
+    {
+        redirect(out, "/seats?code=302", NULL);
+        return;
+    }
+    snprintf(cmd, sizeof(cmd), "%s %s", name, hold.id);
+    int code = session_request(cookie, cmd, reply, sizeof(reply));
+    if (code == 0)
+    {
+        redirect(out, "/", NULL);
+        return;
+    }
+    if (code == 100 || code == 121 || code == 302)
+    {
+        hold.id[0] = '\0';
+        session_set_hold(cookie, &hold);
+    }
+    redirect_seats(out, &hold.view, code);
 }
 
 /* Xử lý một request và ghi toàn bộ phản hồi HTTP vào *out. */
@@ -177,6 +276,8 @@ static void handle_request(const char *req, char **out)
     char *query = strchr(url, '?');
     if (query != NULL)
         *query++ = '\0'; /* tách /seats?zone=A thành /seats và zone=A */
+    else
+        query = "";
     snprintf(route, sizeof(route), "%s %s", method, url);
 
     if (strcmp(route, "GET /") == 0)
@@ -195,6 +296,18 @@ static void handle_request(const char *req, char **out)
     else if (strcmp(route, "GET /seats") == 0)
     {
         handle_seats(cookie, query, out);
+    }
+    else if (strcmp(route, "POST /hold") == 0)
+    {
+        handle_hold(cookie, req, out);
+    }
+    else if (strcmp(route, "POST /confirm") == 0)
+    {
+        handle_finish(cookie, "CONFIRM", out);
+    }
+    else if (strcmp(route, "POST /release") == 0)
+    {
+        handle_finish(cookie, "RELEASE", out);
     }
     else if (strcmp(route, "POST /login") == 0)
     {

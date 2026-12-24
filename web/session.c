@@ -20,6 +20,7 @@ typedef struct
     char user[32];
     int sock;
     time_t last; /* lần dùng gần nhất */
+    web_hold_t hold;
 } session_t;
 
 static struct sockaddr_in g_addr;
@@ -202,6 +203,7 @@ int session_login(const char *user, const char *pass, char *cookie)
         snprintf(s->user, sizeof(s->user), "%s", user);
         s->sock = sock;
         s->last = time(NULL);
+        s->hold.id[0] = '\0';
     }
     pthread_mutex_unlock(&g_mutex);
 
@@ -225,6 +227,35 @@ int session_request(const char *cookie, const char *cmd, char *reply, int size)
     }
     pthread_mutex_unlock(&g_mutex);
     return code;
+}
+
+void session_set_hold(const char *cookie, const web_hold_t *hold)
+{
+    pthread_mutex_lock(&g_mutex);
+    int i = find_session(cookie);
+    if (i != -1)
+        g_sessions[i].hold = *hold;
+    pthread_mutex_unlock(&g_mutex);
+}
+
+int session_get_hold(const char *cookie, web_hold_t *hold)
+{
+    int ret = 0;
+    hold->id[0] = '\0';
+    pthread_mutex_lock(&g_mutex);
+    int i = find_session(cookie);
+    if (i != -1 && g_sessions[i].hold.id[0] != '\0')
+    {
+        ret = 1;
+        if (time(NULL) >= g_sessions[i].hold.expire)
+        {
+            g_sessions[i].hold.id[0] = '\0';
+            ret = -1;
+        }
+        *hold = g_sessions[i].hold;
+    }
+    pthread_mutex_unlock(&g_mutex);
+    return ret;
 }
 
 void session_logout(const char *cookie)
