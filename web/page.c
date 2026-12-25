@@ -51,6 +51,7 @@ static void page_begin(char **out, int refresh)
                 ".grid button{cursor:pointer}.hold{border:2px solid #e0a800;padding:10px}.hold form{display:inline}"
                 ".FREE{background:#b7e4c7}.HELD{background:#ffe08a}"
                 ".BOOKED{background:#f5b5b5}.LOCKED{background:#ccc}"
+                "td,th{padding:6px 14px;border-bottom:1px solid #ccc;text-align:left}td form{margin:0}"
                 "</style></head><body><h1>Đặt chỗ thư viện</h1>");
 }
 
@@ -118,6 +119,18 @@ static void rest_of_line(const char *line, int n, char *out, int size)
     while (*line != '\0' && *line != '\n' && len < size - 1)
         out[len++] = *line++;
     out[len] = '\0';
+}
+
+/* Lời chào, nút đăng xuất và liên kết giữa các trang. */
+static void add_menu(char **out, const char *profile)
+{
+    /* 100 <user> <số lượt đặt> <họ tên> */
+    char fullname[128];
+    rest_of_line(profile, 3, fullname, sizeof(fullname));
+    append(out, "<form method=\"POST\" action=\"/logout\">Xin chào, <b>");
+    append_escaped(out, fullname);
+    append(out, "</b> <button>Đăng xuất</button></form>"
+                "<p><a href=\"/seats\">Chọn chỗ</a> | <a href=\"/bookings\">Chỗ của tôi</a></p>");
 }
 
 /* Form chọn khu, ngày, giờ. */
@@ -204,20 +217,42 @@ static void add_hold_box(char **out, const web_hold_t *hold)
 void page_seats(char **out, const char *profile, const view_t *v, char days[][11],
                 const char *zones, const char *seats, const web_hold_t *hold, const char *msg)
 {
-    /* 100 <user> <số lượt đặt> <họ tên> */
-    char fullname[128];
-    rest_of_line(profile, 3, fullname, sizeof(fullname));
-
     int holding = hold->id[0] != '\0';
     page_begin(out, holding); /* đang giữ chỗ thì tự tải lại để đếm ngược */
-    append(out, "<form method=\"POST\" action=\"/logout\">Xin chào, <b>");
-    append_escaped(out, fullname);
-    append(out, "</b> <button>Đăng xuất</button></form>");
+    add_menu(out, profile);
     add_view_form(out, v, days, zones);
     page_message(out, msg);
     if (holding)
         add_hold_box(out, hold);
     if (seats[0] != '\0')
         add_seat_grid(out, v, seats, !holding);
+    page_end(out);
+}
+
+void page_bookings(char **out, const char *profile, const char *bookings, const char *msg)
+{
+    char id[16], seat[8], date[16], hours[8], row[512];
+    page_begin(out, 0);
+    add_menu(out, profile);
+    page_message(out, msg);
+
+    /* Sau dòng đầu "130 <n>", mỗi dòng là <mã đặt> <chỗ> <ngày> <giờ> */
+    const char *line = strchr(bookings, '\n');
+    if (line == NULL)
+        append(out, "<p>Bạn chưa có lượt đặt nào sắp tới.</p>");
+    else
+        append(out, "<table><tr><th>Mã</th><th>Chỗ</th><th>Ngày</th><th>Giờ</th><th></th></tr>");
+    while (line != NULL) {
+        if (sscanf(line + 1, "%15s %7s %15s %7s", id, seat, date, hours) == 4) {
+            snprintf(row, sizeof(row), "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td>"
+                                       "<td><form method=\"POST\" action=\"/cancel\">"
+                                       "<button name=\"id\" value=\"%s\">Hủy</button></form></td></tr>",
+                     id, seat, date, hours, id);
+            append(out, row);
+        }
+        line = strchr(line + 1, '\n');
+    }
+    if (strchr(bookings, '\n') != NULL)
+        append(out, "</table>");
     page_end(out);
 }

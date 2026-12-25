@@ -76,6 +76,10 @@ static const char *message_of(int code)
         return "Chỗ này vừa có người khác giữ hoặc đặt.";
     case 302:
         return "Bạn không còn giữ chỗ nào (đã hết hạn hoặc đã xử lý xong).";
+    case 303:
+        return "Không tìm thấy lượt đặt này (có thể đã hủy rồi).";
+    case 304:
+        return "Chỉ hủy được trước giờ bắt đầu ít nhất 15 phút.";
     case 305:
         return "Khung giờ không hợp lệ: thư viện mở cửa 7-21 giờ, mỗi lần tối đa 4 giờ, trong 7 ngày tới. "
                "Chỉ giữ được khung giờ chưa bắt đầu.";
@@ -265,6 +269,41 @@ static void handle_finish(const char *cookie, const char *name, char **out)
     redirect_seats(out, &hold.view, code);
 }
 
+static void handle_bookings(const char *cookie, const char *query, char **out)
+{
+    char profile[1024], bookings[8192], num[8];
+    if (session_request(cookie, "PROFILE", profile, sizeof(profile)) != 100
+        || session_request(cookie, "MYBOOKINGS", bookings, sizeof(bookings)) != 130)
+    {
+        redirect(out, "/", NULL);
+        return;
+    }
+    const char *msg = "";
+    if (param_value(query, "code", num, sizeof(num)) > 0)
+        msg = (atoi(num) == 100) ? "Đã hủy lượt đặt." : message_of(atoi(num));
+    start_page(out);
+    page_bookings(out, profile, bookings, msg);
+}
+
+static void handle_cancel(const char *cookie, const char *req, char **out)
+{
+    char id[16], cmd[64], url[64], reply[1024];
+    if (form_value(req, "id", id, sizeof(id)) <= 0)
+    {
+        redirect(out, "/bookings", NULL);
+        return;
+    }
+    snprintf(cmd, sizeof(cmd), "CANCEL %s", id);
+    int code = session_request(cookie, cmd, reply, sizeof(reply));
+    if (code == 0)
+    {
+        redirect(out, "/", NULL);
+        return;
+    }
+    snprintf(url, sizeof(url), "/bookings?code=%d", code);
+    redirect(out, url, NULL);
+}
+
 /* Xử lý một request và ghi toàn bộ phản hồi HTTP vào *out. */
 static void handle_request(const char *req, char **out)
 {
@@ -296,6 +335,14 @@ static void handle_request(const char *req, char **out)
     else if (strcmp(route, "GET /seats") == 0)
     {
         handle_seats(cookie, query, out);
+    }
+    else if (strcmp(route, "GET /bookings") == 0)
+    {
+        handle_bookings(cookie, query, out);
+    }
+    else if (strcmp(route, "POST /cancel") == 0)
+    {
+        handle_cancel(cookie, req, out);
     }
     else if (strcmp(route, "POST /hold") == 0)
     {

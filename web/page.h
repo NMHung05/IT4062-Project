@@ -21,4 +21,7 @@ void page_login(char **out, const char *msg);
 void page_seats(char **out, const char *profile, const view_t *v, char days[][11],
                 const char *zones, const char *seats, const web_hold_t *hold, const char *msg);
 
+/* Trang "/bookings": các lượt đặt sắp tới, bookings là phản hồi của MYBOOKINGS. */
+void page_bookings(char **out, const char *profile, const char *bookings, const char *msg);
+
 #endif /* PAGE_H */

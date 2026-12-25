@@ -34,6 +34,16 @@ LOGIN nguyenan 123456
 ZONES
 ```
 
+## Giao diện web
+
+Bật server ở một terminal, rồi chạy ở terminal khác:
+
+```sh
+./build/web               # hoặc ./build/web <cổng web> <ip server> <cổng server>
+```
+
+Mở http://localhost:8080 để đăng ký, đăng nhập, xem chỗ, giữ chỗ và hủy chỗ.
+
 ## Thử tranh chấp và chịu tải
 
 Bật server ở một terminal, rồi chạy ở terminal khác (công cụ tự tạo tài khoản `u001`…`u100`):
