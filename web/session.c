@@ -80,8 +80,39 @@ static int read_line(int sock, char *line, int size)
     return -1;
 }
 
-/* Gửi một lệnh và đọc trọn phản hồi. Trả về mã phản hồi, 0 nếu mất kết nối. */
-static int server_request(int sock, const char *cmd, char *reply, int size)
+/* Cập nhật chỗ đang giữ theo sự kiện 6xx của server. */
+static void read_event(const char *line, web_hold_t *hold)
+{
+    char wait_id[16], id[16], seat[8], date[11], hours[6];
+    int seconds;
+
+    if (sscanf(line, "620 WAIT_READY %15s %15s %7s %10s %5s %d", wait_id, id, seat, date, hours, &seconds) == 6
+        && strlen(hours) == 5)
+    {
+        /* Đến lượt trong danh sách chờ: server đã giữ chỗ cho người này. */
+        strcpy(hold->id, id);
+        strcpy(hold->seat, seat);
+        snprintf(hold->view.zone, sizeof(hold->view.zone), "%c", seat[0]);
+        strcpy(hold->view.date, date);
+        hours[2] = '\0'; /* tách 08-10 */
+        strcpy(hold->view.from, hours);
+        strcpy(hold->view.to, hours + 3);
+        hold->expire = time(NULL) + seconds;
+    }
+    else if (sscanf(line, "611 HOLD_WARNING %15s %d", id, &seconds) == 2 && strcmp(id, hold->id) == 0)
+    {
+        if (time(NULL) + seconds < hold->expire)
+            hold->expire = time(NULL) + seconds;
+    }
+    else if (sscanf(line, "610 HOLD_EXPIRED %15s", id) == 1 && strcmp(id, hold->id) == 0)
+    {
+        hold->expire = 0;
+    }
+}
+
+/* Gửi một lệnh và đọc trọn phản hồi. Trả về mã phản hồi, 0 nếu mất kết nối.
+ * Sự kiện nhận được trong lúc chờ được ghi vào *hold. */
+static int server_request(int sock, const char *cmd, char *reply, int size, web_hold_t *hold)
 {
     char line[1024];
     int len = strlen(cmd);
@@ -92,7 +123,9 @@ static int server_request(int sock, const char *cmd, char *reply, int size)
     {
         if (read_line(sock, line, sizeof(line)) == -1)
             return 0;
-    } while (line[0] == '6'); /* bỏ qua sự kiện 6xx */
+        if (hold != NULL)
+            read_event(line, hold);
+    } while (line[0] == '6');
     snprintf(reply, size, "%s", line);
 
     int code = atoi(line);
@@ -121,7 +154,7 @@ static void remove_session(int i)
 static void logout_session(int i)
 {
     char reply[64];
-    server_request(g_sessions[i].sock, "LOGOUT", reply, sizeof(reply));
+    server_request(g_sessions[i].sock, "LOGOUT", reply, sizeof(reply), NULL);
     remove_session(i);
 }
 
@@ -167,7 +200,7 @@ int session_register(const char *user, const char *pass, const char *name)
     if (sock == -1)
         return 0;
     snprintf(cmd, sizeof(cmd), "REGISTER %s %s %s", user, pass, name);
-    int code = server_request(sock, cmd, reply, sizeof(reply));
+    int code = server_request(sock, cmd, reply, sizeof(reply), NULL);
     close(sock);
     return code;
 }
@@ -179,7 +212,7 @@ int session_login(const char *user, const char *pass, char *cookie)
     if (sock == -1)
         return 0;
     snprintf(cmd, sizeof(cmd), "LOGIN %s %s", user, pass);
-    int code = server_request(sock, cmd, reply, sizeof(reply));
+    int code = server_request(sock, cmd, reply, sizeof(reply), NULL);
 
     pthread_mutex_lock(&g_mutex);
     remove_idle_sessions();
@@ -190,7 +223,7 @@ int session_login(const char *user, const char *pass, char *cookie)
             if (strcmp(g_sessions[i].user, user) == 0)
             {
                 logout_session(i);
-                code = server_request(sock, cmd, reply, sizeof(reply));
+                code = server_request(sock, cmd, reply, sizeof(reply), NULL);
                 break;
             }
     }
@@ -221,7 +254,7 @@ int session_request(const char *cookie, const char *cmd, char *reply, int size)
     if (i != -1)
     {
         g_sessions[i].last = time(NULL);
-        code = server_request(g_sessions[i].sock, cmd, reply, size);
+        code = server_request(g_sessions[i].sock, cmd, reply, size, &g_sessions[i].hold);
         if (code == 0)
             remove_session(i); /* server đã tắt hoặc ngắt kết nối */
     }

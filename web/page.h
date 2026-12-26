@@ -17,11 +17,17 @@ void append_escaped(char **output, const char *str);
 void page_login(char **out, const char *msg);
 
 /* Trang "/seats". profile, zones, seats là phản hồi của lệnh PROFILE, ZONES, SEATS,
- * days là các ngày chọn được, hold là chỗ đang giữ. seats rỗng thì chỉ hiện msg. */
-void page_seats(char **out, const char *profile, const view_t *v, char days[][11],
-                const char *zones, const char *seats, const web_hold_t *hold, const char *msg);
+ * days là các ngày chọn được, hold là chỗ đang giữ. seats rỗng thì chỉ hiện msg.
+ * refresh khác 0 thì trang tự tải lại. */
+void page_seats(char **out, const char *profile, const view_t *v, char days[][11], const char *zones,
+                const char *seats, const web_hold_t *hold, int refresh, const char *msg);
 
-/* Trang "/bookings": các lượt đặt sắp tới, bookings là phản hồi của MYBOOKINGS. */
-void page_bookings(char **out, const char *profile, const char *bookings, const char *msg);
+/* Trang "/bookings": lượt đặt sắp tới, danh sách chờ và lịch sử, lần lượt là
+ * phản hồi của MYBOOKINGS, MYWAITS, HISTORY. */
+void page_bookings(char **out, const char *profile, const char *bookings, const char *waits,
+                   const char *history, const web_hold_t *hold, const char *msg);
+
+/* Trang "/account": đổi họ tên, đổi mật khẩu. */
+void page_account(char **out, const char *profile, const char *msg);
 
 #endif /* PAGE_H */

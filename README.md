@@ -42,7 +42,7 @@ Bật server ở một terminal, rồi chạy ở terminal khác:
 ./build/web               # hoặc ./build/web <cổng web> <ip server> <cổng server>
 ```
 
-Mở http://localhost:8080 để đăng ký, đăng nhập, xem chỗ, giữ chỗ và hủy chỗ.
+Mở http://localhost:8080 để đăng ký, đăng nhập, xem chỗ, giữ chỗ, vào danh sách chờ, xem lịch sử, hủy chỗ và đổi mật khẩu.
 
 ## Thử tranh chấp và chịu tải
 

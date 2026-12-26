@@ -59,6 +59,8 @@ static const char *message_of(int code)
         return "Đã bỏ giữ chỗ.";
     case 121:
         return "Đặt chỗ thành công.";
+    case 140:
+        return "Đã vào danh sách chờ. Mở trang Chỗ của tôi để theo dõi.";
     case 210:
         return "Tên đăng nhập đã có người dùng.";
     case 211:
@@ -87,6 +89,12 @@ static const char *message_of(int code)
         return "Bạn đang giữ một chỗ khác.";
     case 307:
         return "Bạn đã đặt chỗ khác trùng khung giờ này.";
+    case 308:
+        return "Bạn đã chờ chỗ này rồi.";
+    case 309:
+        return "Đang có chỗ trống, hãy bấm vào ghế xanh để giữ luôn.";
+    case 311:
+        return "Không tìm thấy mục chờ này.";
     case 500:
         return "Hệ thống đang quá tải, hãy thử lại sau.";
     default:
@@ -178,6 +186,7 @@ static void redirect_seats(char **out, const view_t *v, int code)
 static void handle_seats(const char *cookie, const char *query, char **out)
 {
     char profile[1024], zones[4096], seats[4096], cmd[64], num[8], days[DAYS_AHEAD][11];
+    int refresh = param_value(query, "auto", num, sizeof(num)) > 0;
     if (session_request(cookie, "PROFILE", profile, sizeof(profile)) != 100
         || session_request(cookie, "ZONES", zones, sizeof(zones)) != 110)
     {
@@ -214,10 +223,11 @@ static void handle_seats(const char *cookie, const char *query, char **out)
         msg = message_of(atoi(num));
     }
     start_page(out);
-    page_seats(out, profile, &v, days, zones, seats, &hold, msg);
+    page_seats(out, profile, &v, days, zones, seats, &hold, refresh, msg);
 }
 
-static void handle_hold(const char *cookie, const char *req, char **out)
+/* Bấm vào một ghế: name là HOLD (giữ chỗ) hoặc WAIT (vào danh sách chờ). */
+static void handle_seat(const char *cookie, const char *req, const char *name, char **out)
 {
     char seat[8], cmd[64], reply[1024];
     web_hold_t hold;
@@ -226,7 +236,7 @@ static void handle_hold(const char *cookie, const char *req, char **out)
         redirect(out, "/seats", NULL);
         return;
     }
-    snprintf(cmd, sizeof(cmd), "HOLD %s %s %s-%s", seat, hold.view.date, hold.view.from, hold.view.to);
+    snprintf(cmd, sizeof(cmd), "%s %s %s %s-%s", name, seat, hold.view.date, hold.view.from, hold.view.to);
     int code = session_request(cookie, cmd, reply, sizeof(reply));
     if (code == 0)
     {
@@ -271,37 +281,97 @@ static void handle_finish(const char *cookie, const char *name, char **out)
 
 static void handle_bookings(const char *cookie, const char *query, char **out)
 {
-    char profile[1024], bookings[8192], num[8];
+    char profile[1024], bookings[8192], waits[8192], history[8192], num[8];
     if (session_request(cookie, "PROFILE", profile, sizeof(profile)) != 100
-        || session_request(cookie, "MYBOOKINGS", bookings, sizeof(bookings)) != 130)
+        || session_request(cookie, "MYBOOKINGS", bookings, sizeof(bookings)) != 130
+        || session_request(cookie, "MYWAITS", waits, sizeof(waits)) != 141
+        || session_request(cookie, "HISTORY", history, sizeof(history)) != 131)
     {
         redirect(out, "/", NULL);
         return;
     }
     const char *msg = "";
-    if (param_value(query, "code", num, sizeof(num)) > 0)
-        msg = (atoi(num) == 100) ? "Đã hủy lượt đặt." : message_of(atoi(num));
+    web_hold_t hold;
+    if (session_get_hold(cookie, &hold) == -1)
+        msg = message_of(302);
+    else if (param_value(query, "code", num, sizeof(num)) > 0)
+        msg = (atoi(num) == 100) ? "Đã hủy." : message_of(atoi(num));
     start_page(out);
-    page_bookings(out, profile, bookings, msg);
+    page_bookings(out, profile, bookings, waits, history, &hold, msg);
 }
 
-static void handle_cancel(const char *cookie, const char *req, char **out)
+static void handle_account(const char *cookie, const char *query, char **out)
 {
-    char id[16], cmd[64], url[64], reply[1024];
-    if (form_value(req, "id", id, sizeof(id)) <= 0)
+    char profile[1024], num[8];
+    if (session_request(cookie, "PROFILE", profile, sizeof(profile)) != 100)
     {
-        redirect(out, "/bookings", NULL);
+        redirect(out, "/", NULL);
         return;
     }
-    snprintf(cmd, sizeof(cmd), "CANCEL %s", id);
+    int code = param_value(query, "code", num, sizeof(num)) > 0 ? atoi(num) : 0;
+    const char *msg = "";
+    if (code == 100)
+        msg = "Đã lưu.";
+    else if (code == 211)
+        msg = "Họ tên tối đa 64 byte, mật khẩu 6-32 ký tự không dấu cách.";
+    else if (code == 212)
+        msg = "Sai mật khẩu cũ.";
+    else if (code != 0)
+        msg = message_of(code);
+    start_page(out);
+    page_account(out, profile, msg);
+}
+
+/* Gửi một lệnh rồi chuyển tới trang page kèm mã kết quả. */
+static void run_command(const char *cookie, const char *cmd, const char *page, char **out)
+{
+    char url[64], reply[1024];
     int code = session_request(cookie, cmd, reply, sizeof(reply));
     if (code == 0)
     {
         redirect(out, "/", NULL);
         return;
     }
-    snprintf(url, sizeof(url), "/bookings?code=%d", code);
+    snprintf(url, sizeof(url), "%s?code=%d", page, code);
     redirect(out, url, NULL);
+}
+
+/* Hủy lượt đặt (CANCEL) hoặc bỏ chờ (UNWAIT). */
+static void handle_cancel(const char *cookie, const char *req, const char *name, char **out)
+{
+    char id[16], cmd[64];
+    if (form_value(req, "id", id, sizeof(id)) <= 0)
+    {
+        redirect(out, "/bookings", NULL);
+        return;
+    }
+    snprintf(cmd, sizeof(cmd), "%s %s", name, id);
+    run_command(cookie, cmd, "/bookings", out);
+}
+
+static void handle_name(const char *cookie, const char *req, char **out)
+{
+    char name[128], cmd[256];
+    if (form_value(req, "name", name, sizeof(name)) <= 0)
+    {
+        redirect(out, "/account?code=211", NULL);
+        return;
+    }
+    snprintf(cmd, sizeof(cmd), "UPDATE_NAME %s", name);
+    run_command(cookie, cmd, "/account", out);
+}
+
+static void handle_password(const char *cookie, const char *req, char **out)
+{
+    char old[64], new[64], cmd[256];
+    if (form_value(req, "old", old, sizeof(old)) <= 0 || strchr(old, ' ') != NULL
+        || form_value(req, "new", new, sizeof(new)) <= 0 || strchr(new, ' ') != NULL)
+    {
+        redirect(out, "/account?code=211", NULL);
+        return;
+    }
+    snprintf(cmd, sizeof(cmd), "CHPASS %s %s", old, new);
+    run_command(cookie, cmd, "/account", out);
 }
 
 /* Xử lý một request và ghi toàn bộ phản hồi HTTP vào *out. */
@@ -342,11 +412,31 @@ static void handle_request(const char *req, char **out)
     }
     else if (strcmp(route, "POST /cancel") == 0)
     {
-        handle_cancel(cookie, req, out);
+        handle_cancel(cookie, req, "CANCEL", out);
+    }
+    else if (strcmp(route, "POST /unwait") == 0)
+    {
+        handle_cancel(cookie, req, "UNWAIT", out);
+    }
+    else if (strcmp(route, "GET /account") == 0)
+    {
+        handle_account(cookie, query, out);
+    }
+    else if (strcmp(route, "POST /name") == 0)
+    {
+        handle_name(cookie, req, out);
+    }
+    else if (strcmp(route, "POST /password") == 0)
+    {
+        handle_password(cookie, req, out);
     }
     else if (strcmp(route, "POST /hold") == 0)
     {
-        handle_hold(cookie, req, out);
+        handle_seat(cookie, req, "HOLD", out);
+    }
+    else if (strcmp(route, "POST /wait") == 0)
+    {
+        handle_seat(cookie, req, "WAIT", out);
     }
     else if (strcmp(route, "POST /confirm") == 0)
     {
